@@ -1,0 +1,17 @@
+numpy>=1.26
+soundcard>=0.4.3
+websocket-client>=1.8
+msgpack>=1.0
+
+# Moteur LOCAL gratuit (par defaut) : reconnaissance vocale + traduction + voix.
+#   fermion-research : reconnaissance Phonon (rapide, anglais) — recommande
+#   faster-whisper   : reconnaissance Whisper (multilingue, alternative)
+#   argostranslate   : traduction hors ligne (recommande) OU deep-translator (en ligne)
+#   TTS              : XTTS v2, clonage de la voix (optionnel ; sinon voix Windows)
+# Installation en une commande :
+#   pip install fermion-research safetensors soundfile scipy zstandard argostranslate
+# fermion-research>=0.2
+# faster-whisper>=1.0
+# argostranslate>=1.9
+# deep-translator>=1.11
+# TTS>=0.22

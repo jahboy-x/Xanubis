@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xanubis — audio → français</title>
+<link rel="stylesheet" href="/style.css?v=14">
+<script>
+(function () {
+  try {
+    document.documentElement.setAttribute("data-theme", localStorage.getItem("qtl_theme") || "nuit");
+    document.documentElement.setAttribute("data-density", localStorage.getItem("qtl_density") || "normal");
+  } catch (e) { /* stockage indisponible */ }
+})();
+</script>
+</head>
+<body>
+<header>
+  <h1>Xanubis <span class="badge">Audio → français</span></h1>
+  <div class="header-right">
+    <label class="theme-pick" title="Thème de couleurs">🎨
+      <select id="theme-select" aria-label="Thème">
+        <option value="nuit">Nuit</option>
+        <option value="minuit">Minuit</option>
+        <option value="clair">Clair</option>
+        <option value="sable">Sable</option>
+        <option value="neon">Néon</option>
+        <option value="ocean">Océan</option>
+        <option value="foret">Forêt</option>
+        <option value="sakura">Sakura</option>
+        <option value="contraste">Contraste élevé</option>
+      </select>
+    </label>
+    <label class="theme-pick" title="Densité d'affichage">Affichage
+      <select id="density-select" aria-label="Densité">
+        <option value="normal">Confortable</option>
+        <option value="compact">Compact</option>
+        <option value="large">Grand texte</option>
+      </select>
+    </label>
+    <div id="state" class="state idle">Arrêté</div>
+  </div>
+</header>
+
+<main>
+  <section class="card controls">
+    <label>Écouter (source)
+      <select id="source"></select>
+    </label>
+    <label>Sortie de la voix traduite
+      <select id="output"></select>
+    </label>
+    <label>Nom du streamer / créateur (mémoire des voix)
+      <input type="text" id="streamer-name" list="streamer-list" placeholder="ex. fockleouss ou nom de la chaîne" autocomplete="off">
+    </label>
+    <datalist id="streamer-list"></datalist>
+    <p class="hint" id="streamer-hint"></p>
+    <p class="hint" id="streamer-status"></p>
+    <div class="buttons">
+      <button id="btn-start" class="primary">▶ Traduire</button>
+      <button id="btn-stop" class="danger" disabled>■ Arrêter</button>
+    </div>
+    <p class="hint" id="streamer-note"><b>Tout est automatique :</b> tape le nom du streamer / de la chaîne puis <b>Traduire</b> —
+      si sa voix est déjà en mémoire elle est réutilisée, sinon 8 s du son sont captées et sa voix est clonée.
+      En cours de session, changer le nom dans ce champ bascule immédiatement si la voix est connue, ou lance
+      le clonage automatique (10 s) si c'est une nouvelle voix. <b>Arrêter</b> enregistre le nom saisi avec la voix clonée.</p>
+    <label class="check"><input type="checkbox" id="local_voice_filter"> Ne traduire que la voix du streamer (ignorer la musique et les dialogues du jeu)</label>
+    <p class="hint">Firefox, Chrome, Edge — ou n'importe quelle application (lecteur vidéo, jeu, visio, Discord…) —
+      doit jouer le son sur la sortie choisie ci-dessus. Un onglet Twitch ou YouTube ouvert suffit, il n'est pas
+      nécessaire que le navigateur soit au premier plan.</p>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2>Sous-titres</h2>
+      <label class="inline"><input type="checkbox" id="show-src"> Afficher l'original</label>
+    </div>
+    <div id="caption-fr" class="caption fr">—</div>
+    <div id="caption-src" class="caption src hidden">—</div>
+  </section>
+
+  <section class="card" id="dub-card">
+    <div class="row">
+      <h2>🎬 Doubler une vidéo (multi-voix, hors ligne)</h2>
+      <span id="dub-engine-badge" class="badge">…</span>
+    </div>
+    <p class="hint">Importe une <b>vidéo ou un audio</b> : le logiciel écoute <b>toutes les voix</b>, clône chaque
+      locuteur, traduit chaque réplique et prépare une <b>VF doublée</b> avec sous-titres, à regarder dans le lecteur
+      intégré ci-dessous. Tout se passe en arrière-plan : l'onglet peut rester ouvert pendant le traitement.</p>
+    <label>Vidéo / audio à doubler
+      <input type="file" id="dub-file" accept="video/*,audio/*,.mp4,.m4v,.mov,.mkv,.webm,.avi,.flv,.ts,.mpg,.mpeg,.wmv,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus">
+    </label>
+    <div class="grid3">
+      <label>Langue de traduction (VF)
+        <select id="dub-target-language">
+          <option value="fr">Français</option>
+          <option value="en">Anglais</option>
+          <option value="es">Espagnol</option>
+          <option value="de">Allemand</option>
+          <option value="it">Italien</option>
+          <option value="pt">Portugais</option>
+          <option value="nl">Néerlandais</option>
+          <option value="ja">Japonais</option>
+          <option value="ko">Coréen</option>
+          <option value="zh">Chinois</option>
+          <option value="ar">Arabe</option>
+          <option value="ru">Russe</option>
+        </select>
+      </label>
+      <label>Clonage de la voix
+        <select id="dub-voice">
+          <option value="auto">Auto — cloner chaque voix de la vidéo</option>
+        </select>
+      </label>
+      <label>Moteur de doublage
+        <select id="dub-engine">
+          <option value="auto">auto (Qwen / Alibaba LiveTranslate si clé, sinon local)</option>
+          <option value="local">Qwen3-TTS local — sans clé</option>
+          <option value="qwen_live">Qwen / Alibaba LiveTranslate (DashScope) — clé requise</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint" id="dub-voice-hint">« Auto » clone <b>chaque voix distincte</b> de la vidéo (un clone par locuteur,
+      chacun parlant avec sa propre voix en VF). Choisis une voix déjà clonée pour faire dire <b>toutes</b> les
+      répliques par cette voix. La langue détectée dans la vidéo est traduite vers la langue choisie.</p>
+    <p class="hint" id="dub-engine-hint"></p>
+    <label>Ou URL d'une vidéo (YouTube, Dailymotion, lien direct…)
+      <input type="text" id="dub-url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+    </label>
+    <details class="mini">
+      <summary>Fichier déjà présent sur disque (optionnel, évite l'import)</summary>
+      <label>Chemin local (mp4, mkv, webm, mov, mp3, wav…)
+        <input type="text" id="dub-path" placeholder="C:\Users\moi\Videos\film.mp4" autocomplete="off">
+      </label>
+    </details>
+    <div class="buttons">
+      <button id="btn-dub-start" class="primary">🎬 Doubler cette vidéo</button>
+      <button id="btn-dub-cancel" class="danger" disabled>■ Annuler le doublage</button>
+    </div>
+    <p class="hint" id="dub-status-line"></p>
+    <div id="dub-progress-wrap" class="hidden">
+      <div class="progress"><div id="dub-progress-bar" class="progress-bar"></div></div>
+      <ol id="dub-steps" class="steps"></ol>
+      <div id="dub-speakers" class="speaker-list"></div>
+      <ul id="dub-warnings" class="warn-list"></ul>
+      <details id="dub-log-wrap" class="mini">
+        <summary>Journal du doublage</summary>
+        <pre id="dub-log"></pre>
+      </details>
+    </div>
+    <div id="dub-player-wrap" class="hidden">
+      <h3 id="dub-player-title">Lecteur vidéo — VF</h3>
+      <video id="dub-video" controls playsinline preload="metadata"></video>
+      <div class="player-bar">
+        <label class="inline"><input type="checkbox" id="dub-sub-fr" checked> Sous-titres VF</label>
+        <label class="inline"><input type="checkbox" id="dub-sub-src"> Sous-titres originaux</label>
+        <label class="inline"><input type="checkbox" id="dub-show-transcript" checked> Transcription</label>
+        <label class="inline"><input type="checkbox" id="dub-use-original"> Audio original (au lieu de la VF)</label>
+        <label class="inline">Vitesse
+          <select id="dub-rate" class="rate-select">
+            <option value="0.75">0,75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1,25×</option>
+            <option value="1.5">1,5×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </div>
+      <div class="player-bar" id="dub-player-actions">
+        <button type="button" id="btn-dub-pip">⧉ PiP</button>
+        <button type="button" id="btn-dub-fullscreen">⛶ Plein écran</button>
+        <button type="button" id="btn-dub-playpause">⏯ Lecture / Pause</button>
+        <button type="button" id="btn-dub-back">↺ −10 s</button>
+        <button type="button" id="btn-dub-fwd">↻ +10 s</button>
+        <a id="dub-download" class="button-link" download>⬇ Télécharger la VF</a>
+        <a id="dub-download-audio" class="button-link hidden" download>⬇ Audio VF (.wav)</a>
+      </div>
+      <div id="dub-transcript" class="transcript hidden" aria-label="Transcription du doublage"></div>
+      <p class="hint" id="dub-player-hint">Le lecteur intégré gère lecture/pause, avance/retour, volume, vitesse,
+        plein écran et image dans l'image (PiP). Bascule « Audio original » pour comparer VO et VF ; les sous-titres
+        VF (et l'original) se téléchargent avec la vidéo.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2>Écoute dans le navigateur</h2>
+      <button id="btn-listen">🔊 Activer l'écoute ici</button>
+    </div>
+    <audio id="player"></audio>
+    <p class="hint">Utile si la lecture directe sur la sortie Windows ne fonctionne pas (ou pour écouter au casque
+      alors que le jeu utilise les haut-parleurs).</p>
+  </section>
+
+  <details class="card" id="usecases">
+    <summary><h2>Ça marche avec quoi ? (YouTube, Twitch, jeux, visios…)</h2></summary>
+    <p class="hint">Le logiciel traduit <b>n'importe quel son joué sur la sortie Windows choisie</b> :
+      aucune extension, aucun lien à coller. Lance la lecture dans Firefox, Chrome, Edge ou n'importe quelle
+      application, puis clique <b>Traduire</b>. Le loopback capte tout ce qui sort sur cette
+      sortie : pour ne traduire qu'une application, fais-la jouer sur une sortie dédiée
+      (casque, HDMI, câble virtuel).</p>
+    <ul class="usecases">
+      <li><b>Vidéos et streaming :</b> YouTube, Twitch, Kick, Netflix, Prime Video, Disney+,
+        Crunchyroll, replay TV, podcasts, radios, conférences enregistrées, rediffusions.</li>
+      <li><b>Jeux vidéo :</b> campagnes et jeux en VO (dialogues, PNJ, cinématiques), jeux en ligne
+        avec coéquipiers ou adversaires étrangers, MMO, RPG, visual novels, jeux de rythme…</li>
+      <li><b>Travail et études :</b> visios Teams / Zoom / Meet / Webex, conférences, webinaires,
+        cours en ligne et MOOC, tutoriels, réunions internationales, entretiens.</li>
+      <li><b>Communautés :</b> Discord (salons vocaux, streams partagés), appels WhatsApp / Signal /
+        Telegram sur PC, vocal in-game, écoutes de groupe.</li>
+      <li><b>Accessibilité et apprentissage :</b> sous-titres français pour malentendants, aide à la
+        compréhension d'un accent, lecture bilingue, apprentissage des langues.</li>
+    </ul>
+  </details>
+
+  <details class="card" id="settings">
+    <summary><h2>Réglages</h2></summary>
+    <form id="form">
+      <label>Moteur de traduction
+        <select id="provider">
+          <option value="local">Local — gratuit, sans clé (Whisper + traduction hors ligne)</option>
+          <option value="fish">Fish Audio — voix clonée + traduction locale</option>
+          <option value="elevenlabs">ElevenLabs — voix clonée, temps réel</option>
+          <option value="qwen">Qwen / Alibaba LiveTranslate</option>
+        </select>
+      </label>
+
+      <fieldset id="block-local" class="block">
+        <legend>Local (gratuit, aucune clé API)</legend>
+        <p class="hint">Reconnaissance vocale + traduction hors ligne + voix, tout en local.
+          Aucune clé requise. Première utilisation : <code>pip install fermion-research safetensors soundfile scipy zstandard</code>
+          (le modèle se télécharge une seule fois). Phonon est plus rapide que Whisper.</p>
+        <label>Reconnaissance vocale
+          <select id="local_asr_engine">
+            <option value="auto">auto (Phonon si installé, sinon Whisper)</option>
+            <option value="phonon">Phonon — rapide (Fermion Research)</option>
+            <option value="whisper">Whisper (multilingue, local)</option>
+          </select>
+        </label>
+        <label>Modèle Phonon
+          <select id="local_asr_model">
+            <option value="phonon-2">phonon-2 — anglais, ~158 Mo (recommandé)</option>
+            <option value="phonon-2.5-en">phonon-2.5-en — anglais, plus précis</option>
+            <option value="phonon-2.5">phonon-2.5 — 25 langues</option>
+            <option value="phonon-1">phonon-1 — anglais, ~415 Mo</option>
+            <option value="phonon-1-micro">phonon-1-micro — anglais, ~285 Mo</option>
+          </select>
+        </label>
+        <label>Modèle Whisper (si reconnaissance Whisper)
+          <select id="local_whisper_model">
+            <option value="tiny">tiny (le plus rapide, moins précis)</option>
+            <option value="base">base</option>
+            <option value="small">small (recommandé)</option>
+            <option value="medium">medium (plus précis, plus lent)</option>
+            <option value="large-v3">large-v3 (le plus précis, gourmand)</option>
+          </select>
+        </label>
+        <label>Traducteur (texte → français)
+          <select id="translate_backend"></select>
+        </label>
+        <label>Modèle du traducteur
+          <select id="translate_model">
+            <option value="">auto (modèle rapide du fournisseur)</option>
+          </select>
+        </label>
+        <label>Clé API du traducteur choisi (si aucune clé détectée)
+          <input type="password" id="translate_api_key" placeholder="laisser vide pour garder la clé actuelle" autocomplete="off">
+        </label>
+        <p class="hint" id="translate-key-hint"></p>
+        <label class="check"><input type="checkbox" id="auto_clone_streamer"> Cloner automatiquement la voix quand le nom du streamer n'est pas en mémoire</label>
+        <label>Voix de sortie
+          <select id="local_tts_engine">
+            <option value="auto">auto (clone Qwen3-TTS si le serveur local tourne, sinon voix Windows)</option>
+            <option value="qwen3tts">Qwen3-TTS — clone la voix du streamer (serveur local)</option>
+            <option value="xtts">XTTS v2 — clonage de la voix (nécessite pip install TTS)</option>
+            <option value="sapi">Voix Windows (SAPI) — gratuite, sans installation</option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="button" id="btn-capture-voice">🎙 Capter 8 s du stream (clone la voix)</button>
+          <span id="capture-status" class="hint"></span>
+        </div>
+        <div class="voice-box">
+          <div class="row">
+            <strong>Voix clonées (nom du streamer)</strong>
+            <button type="button" id="btn-refresh-voices">Actualiser</button>
+          </div>
+          <div id="voice-list" class="voice-list"></div>
+          <p class="hint" id="voice-list-hint"></p>
+        </div>
+        <p class="hint">Le clone Qwen3-TTS se construit à partir de 8 secondes de la voix du streamer.
+          Lance d'abord le serveur local
+          <code>realtimetts-qwen-server --device gpu --clone-mode auto --port 18084</code>,
+          mets le stream en lecture (voix forte), puis clique sur « Capter 8 s du stream ».</p>
+        <label>Serveur Qwen3-TTS local (URL)
+          <input type="text" id="local_qwen_url" placeholder="http://127.0.0.1:18084">
+        </label>
+        <label>Nom interne de la voix clonée
+          <input type="text" id="local_qwen_voice" placeholder="streamer">
+        </label>
+        <label>Échantillon de voix (fichier .wav — rempli auto par la capture, utile pour XTTS)
+          <input type="text" id="local_reference_wav" placeholder="rempli automatiquement par la capture (vide = voix Windows)">
+        </label>
+        <label class="check"><input type="checkbox" id="local_qwen_autostart"> Démarrer automatiquement le serveur Qwen3-TTS au lancement</label>
+        <p class="hint" id="qwen-status"></p>
+        <label>Matériel
+          <select id="local_device">
+            <option value="auto">auto (GPU si disponible)</option>
+            <option value="cpu">processeur (CPU)</option>
+            <option value="cuda">GPU NVIDIA (CUDA)</option>
+          </select>
+        </label>
+        <label>Ressemblance minimale de la voix (0,30 à 0,80)
+          <input type="number" id="local_voice_filter_threshold" min="0.30" max="0.80" step="0.01" placeholder="0.40">
+        </label>
+      </fieldset>
+
+      <fieldset id="block-fish" class="block">
+        <legend>Fish Audio (voix clonée + traduction locale)</legend>
+        <label>Clé API (FISH_API_KEY)
+          <input type="password" id="fish_api_key" placeholder="laisser vide pour garder la clé actuelle">
+        </label>
+        <p class="hint" id="fish-key-status"></p>
+        <button type="button" id="btn-open-fish">Créer une clé API Fish Audio ↗</button>
+        <label>Voice ID (le clone de la voix du streamer — reference_id)
+          <input type="text" id="fish_voice_id" placeholder="ex. 9a9cf47702da476aa4629e2506d4a857">
+        </label>
+        <label>Modèle de voix
+          <select id="fish_model">
+            <option value="s3-pro">s3-pro (recommandé)</option>
+            <option value="s3-pro-free">s3-pro-free (gratuit)</option>
+            <option value="s2-pro">s2-pro</option>
+            <option value="s2.1-pro">s2.1-pro</option>
+            <option value="drama-3">drama-3</option>
+          </select>
+        </label>
+        <label>Latence de la synthèse
+          <select id="fish_latency">
+            <option value="balanced">balanced (recommandé, faible latence)</option>
+            <option value="low">low (latence minimale)</option>
+            <option value="normal">normal (meilleure qualité)</option>
+          </select>
+        </label>
+        <label>URL de la reconnaissance vocale (optionnel, laisser vide en général)
+          <input type="text" id="fish_endpoint_override" placeholder="wss://api.fish.audio/v1/asr/realtime">
+        </label>
+        <p class="hint">Pipeline : reconnaissance vocale Fish (temps réel) → traduction locale gratuite
+          (Argos hors ligne, sinon deep-translator), aucune clé de traduction → synthèse Fish avec la voix clonée.
+          Crée ton clone dans l'onglet Voices de fish.audio : l'id est la fin de l'URL <code>fish.audio/m/&lt;id&gt;</code>.</p>
+      </fieldset>
+
+      <fieldset id="block-elevenlabs" class="block">
+        <legend>ElevenLabs</legend>
+        <label>Clé API (ELEVENLABS_API_KEY)
+          <input type="password" id="elevenlabs_api_key" placeholder="laisser vide pour garder la clé actuelle">
+        </label>
+        <p class="hint" id="elevenlabs-key-status"></p>
+        <button type="button" id="btn-open-key">Créer une clé API ElevenLabs ↗</button>
+        <label>Voice ID (voix de sortie — le clone de la voix du streamer)
+          <input type="text" id="elevenlabs_voice_id" placeholder="ex. 21m00Tcm4TlvDq8ikWAM">
+        </label>
+        <label>Modèle de voix
+          <select id="elevenlabs_model">
+            <option value="eleven_v4_turbo">v4 Turbo (recommandé)</option>
+            <option value="eleven_flash_v2_5">Flash v2.5 (latence minimale)</option>
+            <option value="eleven_v3">v3</option>
+          </select>
+        </label>
+        <label>URL du service (optionnel, laisser vide en général)
+          <input type="text" id="elevenlabs_endpoint_override" placeholder="wss://api.elevenlabs.io/v1/translation/realtime">
+        </label>
+        <p class="hint">Le clonage se fait côté ElevenLabs : crée une « Instant Voice Clone »
+          à partir d'un extrait du streamer, puis colle ici son Voice ID.
+          ⚠ La traduction temps réel ElevenLabs est réservée aux offres entreprise (le plan gratuit ne la couvre pas).</p>
+      </fieldset>
+
+      <fieldset id="block-qwen" class="block">
+        <legend>Qwen / Alibaba</legend>
+        <label>Clé API (DASHSCOPE_API_KEY)
+          <input type="password" id="api_key" placeholder="sk-... (laisser vide pour garder la clé actuelle)">
+        </label>
+        <p class="hint" id="key-status"></p>
+        <label>WorkspaceId (optionnel — voir l'URL affichée dans Model Studio)
+          <input type="text" id="workspace_id" placeholder="ex. llm-xxxxxxxxxx (laisser vide si tu utilises le domaine historique)">
+        </label>
+        <label>URL du service (optionnel, laisser vide en général)
+          <input type="text" id="endpoint_override" placeholder="wss://llm-xxxx.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime">
+        </label>
+        <label>Région
+          <select id="region">
+            <option value="singapore">Singapour (ap-southeast-1)</option>
+            <option value="beijing">Pékin (cn-beijing)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="voice_clone"> Imiter la voix du streamer (clonage temps réel)</label>
+        <label>Clonage de la voix
+          <select id="voice_clone_frequency">
+            <option value="once">Une seule fois par session (1 streamer — recommandé)</option>
+            <option value="always">À chaque phrase (plusieurs personnes qui parlent)</option>
+          </select>
+        </label>
+        <label>Mots / expressions fixes (une par ligne, format : terme source = tradi français)
+          <textarea id="hotwords" rows="3" placeholder="Elden Ring = Elden Ring&#10;speedrun = speedrun"></textarea>
+        </label>
+        <button type="button" id="btn-open-alibaba">Ouvrir la console Model Studio ↗</button>
+      </fieldset>
+
+      <label>Langue cible
+        <select id="target_language">
+          <option value="fr">Français</option>
+          <option value="en">Anglais</option>
+          <option value="es">Espagnol</option>
+          <option value="de">Allemand</option>
+          <option value="it">Italien</option>
+          <option value="pt">Portugais</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="save_translation"> Enregistrer la traduction en .wav (dossier enregistrements)</label>
+      <label class="check"><input type="checkbox" id="allow_same_device"> Autoriser la sortie identique à la source (risque d'écho : la voix traduite est re-capturée)</label>
+      <label class="check"><input type="checkbox" id="demo"> Mode démo (bips, aucun appel API, aucun token)</label>
+      <button type="submit" class="primary">Enregistrer</button>
+    </form>
+  </details>
+
+  <section class="card">
+    <h2>Journal</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script src="/app.js?v=17"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "id": "live_translate",
+  "name": "Xanubis — traduction live + doublage vidéo",
+  "version": "1.0.0",
+  "description": "Xanubis : traduction en direct (stream, jeu, visio) et doublage multi-voix de vidéos ou d'URL (YouTube, Dailymotion, lien direct…) avec clonage de chaque voix : Whisper large-v3, Index-Translate-2B, Qwen3-TTS local, ou moteur Qwen / Alibaba LiveTranslate avec clé. L'ambiance d'origine (musique, effets) est gardée sous la VF, avec sous-titres VF/original intégrés au MP4 et dans le lecteur, transcription, thèmes et apparences. Tout reste sur l'ordinateur, sans clé API. Accessible aussi sur le téléphone : en Wi-Fi sur le réseau local, et en carte mobile (4G/5G) via un tunnel Cloudflare (adresse https affichée dans le terminal, à ouvrir dans Chrome).",
+  "entry": "launcher.py",
+  "command": ["{python}", "{entry}"],
+  "autoload": true,
+  "menu": [
+    {
+      "label": "🎬 Xanubis — traduction live + doublage vidéo",
+      "description": "Ouvre le portail Xanubis (http://127.0.0.1:8765) : traduction live, doublage multi-voix clonées, lecteur intégré"
+    }
+  ],
+  "author": "jahboy",
+  "tags": ["traduction", "doublage", "voix", "clonage", "video", "youtube", "live"],
+  "tools": [
+    {
+      "name": "live_translate_status",
+      "description": "État du doublage de vidéo dans Xanubis (job en cours, progression, voix, nombre de répliques).",
+      "parameters": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "live_translate_dub",
+      "description": "Lance le doublage avec voix clonées d'un fichier local (path) ou d'une URL (url, ex. YouTube). L'ambiance d'origine est conservée.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "Chemin local de la vidéo ou de l'audio à doubler" },
+          "url": { "type": "string", "description": "URL http(s) d'une vidéo (YouTube, Dailymotion, lien direct…)" },
+          "target_language": { "type": "string", "description": "Langue de la VF (fr par défaut)" },
+          "voice": { "type": "string", "description": "Voix unique, ou auto pour cloner chaque voix" },
+          "engine": { "type": "string", "description": "auto, local (Qwen3-TTS) ou qwen_live" }
+        }
+      }
+    }
+  ]
+}

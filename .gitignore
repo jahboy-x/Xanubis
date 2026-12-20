@@ -1,0 +1,22 @@
+# Environnement et caches
+.venv/
+__pycache__/
+*.pyc
+.screenshots/
+
+# Secrets et reglages locaux
+.env
+config.json
+
+# Gros fichiers locaux (modeles, outils, enregistrements, journaux)
+enregistrements/
+modeles/
+outils/
+*.wav
+*.log
+*.err
+
+# Plugin : binaire telecharge et fichiers generes
+plugin/live_translate/cloudflared.exe
+plugin/live_translate/URL_ACCES.txt
+plugin/live_translate/portail.log
