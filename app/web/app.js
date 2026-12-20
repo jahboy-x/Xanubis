@@ -247,7 +247,7 @@ async function loadSettings() {
 
   $("local_asr_engine").value = settings.local_asr_engine || "auto";
   $("local_asr_model").value = settings.local_asr_model || "phonon-2";
-  $("local_whisper_model").value = settings.local_whisper_model || "small";
+  $("local_whisper_model").value = settings.local_whisper_model || "large-v3";
   $("local_tts_engine").value = settings.local_tts_engine || "auto";
   if ($("auto_clone_streamer")) $("auto_clone_streamer").checked = settings.auto_clone_streamer !== false;
   $("local_reference_wav").value = settings.local_reference_wav || "";

@@ -15,9 +15,9 @@ DEFAULTS = {
     # "local" (gratuit, sans cle), "qwen", "fish" ou "elevenlabs"
     "provider": "local",
     # --- Local (gratuit, aucune cle) ---
-    "local_asr_engine": "auto",
+    "local_asr_engine": "whisper",
     "local_asr_model": "phonon-2",
-    "local_whisper_model": "small",
+    "local_whisper_model": "large-v3",
     "local_tts_engine": "auto",
     "local_reference_wav": "",
     "local_reference_ref_text": "",

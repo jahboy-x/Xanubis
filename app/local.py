@@ -97,7 +97,7 @@ def _enable_nvidia_dlls() -> None:
 INPUT_RATE = 16000   # format recu du moteur de capture
 OUTPUT_RATE = 24000  # PCM 16 bits mono renvoye au moteur de lecture
 
-DEFAULT_WHISPER_MODEL = "small"
+DEFAULT_WHISPER_MODEL = "large-v3"
 WHISPER_MODELS = ("tiny", "base", "small", "medium", "large-v3")
 DEFAULT_PHONON_MODEL = "phonon-2"    # modele anglais de Phonon (rapide, ~158 Mo)
 PHONON_MODELS = ("phonon-2", "phonon-2.5-en", "phonon-2.5", "phonon-1", "phonon-1-micro")
@@ -511,7 +511,9 @@ class _WhisperASR:
         self.language = language
         device = device or "auto"
         prefer = "cuda" if device == "auto" else device
-        compute = "float16" if prefer == "cuda" else "int8"
+        # int8_float16 : ~2x plus rapide et ~2x moins de VRAM que float16 pour
+        # large-v3, avec une perte de precision negligeable (temps reel).
+        compute = "int8_float16" if prefer == "cuda" else "int8"
         if prefer == "cuda":
             _enable_nvidia_dlls()
         try:

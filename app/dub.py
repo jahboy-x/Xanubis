@@ -502,7 +502,7 @@ def pick_whisper_model(settings: dict) -> tuple[str, bool]:
         return want, _hf_cached_model(want)
     if _hf_cached_model("large-v3"):
         return "large-v3", True
-    return str(settings.get("local_whisper_model") or "small").strip() or "small", False
+    return str(settings.get("local_whisper_model") or "large-v3").strip() or "large-v3", False
 
 
 _NVIDIA_DLL_HANDLES: list = []
@@ -566,7 +566,7 @@ def _enable_nvidia_dlls() -> None:
 def load_dub_whisper(settings: dict, log: Callable[[str], None], force_cpu: bool = False):
     """Charge (ou reutilise) faster-whisper pour l'ecoute d'une video."""
     model_name, local_only = pick_whisper_model(settings)
-    fallback = str(settings.get("local_whisper_model") or "small").strip() or "small"
+    fallback = str(settings.get("local_whisper_model") or "large-v3").strip() or "large-v3"
     dev_pref = str(settings.get("local_device") or "auto").strip().lower()
     want_gpu = (not force_cpu) and dev_pref in ("auto", "cuda", "gpu")
     if want_gpu:
