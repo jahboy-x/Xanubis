@@ -558,7 +558,7 @@ class TestDubServerRoutes(unittest.TestCase):
                        'id="dub-video"', 'id="dub-sub-fr"', 'id="dub-sub-src"',
                        'id="dub-use-original"', 'id="btn-dub-pip"', 'id="btn-dub-fullscreen"',
                        'id="dub-rate"', 'id="dub-download"', 'id="dub-download-audio"',
-                       'id="dub-url"', 'id="dub-show-transcript"',
+                       'id="dub-url"', 'id="dub-show-transcript"', 'id="dub-lipsync"',
                        'id="theme-select"', 'id="density-select"'):
             self.assertIn(needle, html)
         self.assertIn("/style.css?v=14", html)

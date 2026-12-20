@@ -1,5 +1,77 @@
 const $ = (id) => document.getElementById(id);
 
+// --- Internationalisation de l'interface ---
+// Dictionnaire {français -> traduction} charge depuis /api/i18n?lang=xx.
+// Repli : anglais, puis français (texte original).
+const I18N_CACHE = {};
+let I18N_EN = null;
+async function loadI18n(lang) {
+  lang = (lang || "fr").toLowerCase().split("-")[0];
+  if (I18N_CACHE[lang]) return I18N_CACHE[lang];
+  if (lang === "fr") { I18N_CACHE[lang] = {}; return {}; }
+  try {
+    const r = await fetch(`/api/i18n?lang=${encodeURIComponent(lang)}`);
+    const d = r.ok ? await r.json() : {};
+    I18N_CACHE[lang] = d || {};
+  } catch (e) { I18N_CACHE[lang] = {}; }
+  return I18N_CACHE[lang];
+}
+async function ensureEnglish() {
+  if (I18N_EN) return I18N_EN;
+  I18N_EN = await loadI18n("en");
+  return I18N_EN;
+}
+function translateTextNode(node, dict, enDict, lang) {
+  const orig = node.nodeValue;
+  const trimmed = orig.trim();
+  if (!trimmed) return;
+  let tr = (dict && Object.prototype.hasOwnProperty.call(dict, trimmed)) ? dict[trimmed] : null;
+  if (!tr || tr === trimmed) {
+    // repli anglais si la traduction est absente ou identique a la source
+    if (enDict && lang !== "en") {
+      const enTr = enDict[trimmed];
+      if (enTr && enTr !== trimmed) tr = enTr;
+    }
+  }
+  if (tr && tr !== trimmed) {
+    // conserver l'indentation initiale/finale
+    const leading = orig.match(/^\s*/)[0];
+    const trailing = orig.match(/\s*$/)[0];
+    node.nodeValue = leading + tr + trailing;
+  }
+}
+let CURRENT_LANG = "fr";
+async function applyUiLanguage(lang) {
+  lang = (lang || "fr").toLowerCase().split("-")[0];
+  CURRENT_LANG = lang;
+  document.documentElement.lang = lang;
+  // capturer les textes originaux (français) une seule fois
+  if (!window.__I18N_ORIGINALS__) {
+    window.__I18N_ORIGINALS__ = new Map();
+    const w0 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    while (w0.nextNode()) window.__I18N_ORIGINALS__.set(w0.currentNode, w0.currentNode.nodeValue);
+  }
+  const originals = window.__I18N_ORIGINALS__;
+  const dict = await loadI18n(lang);
+  const enDict = (lang !== "en") ? await ensureEnglish() : dict;
+  // restaurer les originaux puis traduire
+  for (const [n, v] of originals) { try { n.nodeValue = v; } catch (e) {} }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const n of nodes) translateTextNode(n, dict, enDict, lang);
+  // titre
+  try {
+    const t = document.title;
+    // on ne traduit le titre que s'il est dans le dictionnaire
+    if (dict && dict[t]) document.title = dict[t];
+    else if (enDict && enDict[t]) document.title = enDict[t];
+  } catch (e) {}
+  try { localStorage.setItem("qtl_ui_language", lang); } catch (e) {}
+}
+// helper global pour re-traduire apres un rendu dynamique
+function retranslate() { applyUiLanguage(CURRENT_LANG).catch(() => {}); }
+
 let settings = {};
 let src = null;          // EventSource SSE
 let playerActive = false;
@@ -180,6 +252,10 @@ async function loadSettings() {
   if ($("auto_clone_streamer")) $("auto_clone_streamer").checked = settings.auto_clone_streamer !== false;
   $("local_reference_wav").value = settings.local_reference_wav || "";
   $("local_qwen_url").value = settings.local_qwen_url || "http://127.0.0.1:18084";
+  if ($("local_qwen_model")) $("local_qwen_model").value = settings.local_qwen_model || "auto";
+  if ($("local_qwen_similarity")) $("local_qwen_similarity").value = settings.local_qwen_similarity || "auto";
+  if ($("dub-lipsync")) $("dub-lipsync").checked = !!settings.dub_lipsync;
+  if ($("dub-lipsync-dub")) $("dub-lipsync-dub").checked = !!settings.dub_lipsync;
   $("local_qwen_voice").value = settings.local_qwen_voice || "streamer";
   $("local_qwen_autostart").checked = settings.local_qwen_autostart !== false;
   const qs = $("qwen-status");
@@ -216,6 +292,8 @@ async function loadSettings() {
   $("endpoint_override").value = settings.endpoint_override || "";
   $("region").value = settings.region || "singapore";
   $("target_language").value = settings.target_language || "fr";
+  if ($("ui-language")) $("ui-language").value = settings.ui_language || "fr";
+  applyUiLanguage(settings.ui_language || "fr");
   $("voice_clone").checked = settings.voice_clone !== false;
   $("voice_clone_frequency").value = settings.voice_clone_frequency || "once";
   $("save_translation").checked = settings.save_translation !== false;
@@ -248,6 +326,7 @@ async function loadSettings() {
   loadDubVoices();
   fillStreamerList();
   loadVoices();
+  retranslate();
 }
 
 function parseHotwords(text) {
@@ -660,7 +739,10 @@ function dubSourceFor(useOriginal) {
     return m.audio_url || m.dubbed_url || m.original_url || "";
   }
   if (m.dubbed_is_video) {
-    return useOriginal ? (m.original_url || m.dubbed_url) : (m.dubbed_url || m.original_url);
+    if (useOriginal) return m.original_url || m.dubbed_url;
+    const wantLipsync = $("dub-lipsync") && $("dub-lipsync").checked && m.lipsync_url;
+    return wantLipsync ? (m.lipsync_url || m.dubbed_url || m.original_url)
+                       : (m.dubbed_url || m.original_url);
   }
   return m.original_url || m.dubbed_url || "";
 }
@@ -857,6 +939,10 @@ function showDubPlayer(job) {
     hintExtra = " Le montage vidéo n'a pas pu être créé : la vidéo d'origine est jouée avec les sous-titres VF, et la VF audio reste téléchargeable ci-dessus.";
   }
   if ($("dub-use-original")) $("dub-use-original").checked = useOriginal;
+  if ($("dub-lipsync")) {
+    $("dub-lipsync").checked = !!m.has_lipsync;
+    $("dub-lipsync").disabled = !m.lipsync_url && !m.has_lipsync;
+  }
   if ($("dub-sub-fr")) $("dub-sub-fr").checked = true;
   if ($("dub-sub-src")) $("dub-sub-src").checked = false;
   dubSetSource(useOriginal, false);
@@ -901,6 +987,8 @@ async function startDub() {
   const target = $("dub-target-language") ? $("dub-target-language").value : (settings.dub_target_language || "fr");
   const voice = $("dub-voice") ? $("dub-voice").value : "auto";
   const engine = $("dub-engine") ? $("dub-engine").value : "auto";
+  const lipsync = $("dub-lipsync") ? $("dub-lipsync").checked
+    : ($("dub-lipsync-dub") ? $("dub-lipsync-dub").checked : false);
   if (dubUploading) return;
   if (!file && !localPath && !url) {
     setDubLine("Choisis d'abord un fichier, une URL de vidéo, ou un chemin local (dans « Fichier déjà présent sur disque »).", "error");
@@ -909,9 +997,11 @@ async function startDub() {
   // memorise les choix pour la prochaine fois
   api("/api/settings", {
     method: "POST",
-    body: JSON.stringify({ dub_target_language: target, dub_voice: voice, dub_engine: engine }),
+    body: JSON.stringify({ dub_target_language: target, dub_voice: voice, dub_engine: engine,
+                           dub_lipsync: lipsync }),
   }).catch(() => {});
-  Object.assign(settings, { dub_target_language: target, dub_voice: voice, dub_engine: engine });
+  Object.assign(settings, { dub_target_language: target, dub_voice: voice, dub_engine: engine,
+                            dub_lipsync: lipsync });
   updateDubEngineBadge();
   const oldVideo = $("dub-video");
   if (oldVideo) oldVideo.pause();
@@ -984,7 +1074,7 @@ async function startDub() {
     try {
       const r = await api("/api/dub/url", {
         method: "POST",
-        body: JSON.stringify({ url: url, target_language: target, voice: voice, engine: engine }),
+        body: JSON.stringify({ url: url, target_language: target, voice: voice, engine: engine, lipsync: lipsync }),
       });
       log(`Doublage lancé : « ${(r.job && r.job.name) || url} ».`);
       if (r.job) renderDubJob(r.job);
@@ -998,7 +1088,7 @@ async function startDub() {
   try {
     const r = await api("/api/dub/start", {
       method: "POST",
-      body: JSON.stringify({ path: localPath, target_language: target, voice: voice, engine: engine }),
+      body: JSON.stringify({ path: localPath, target_language: target, voice: voice, engine: engine, lipsync: lipsync }),
     });
     log(`Doublage lancé : « ${(r.job && r.job.name) || localPath} ».`);
     if (r.job) renderDubJob(r.job);
@@ -1038,6 +1128,13 @@ function wireDubUi() {
   if ($("dub-sub-src")) $("dub-sub-src").onchange = dubSyncTracks;
   if ($("dub-show-transcript")) $("dub-show-transcript").onchange = dubSyncTranscriptVisibility;
   if ($("dub-use-original")) $("dub-use-original").onchange = (e) => dubSetSource(e.target.checked, true);
+  if ($("dub-lipsync")) $("dub-lipsync").onchange = () => dubSetSource($("dub-use-original") ? $("dub-use-original").checked : false, true);
+  if ($("dub-lipsync-dub")) $("dub-lipsync-dub").onchange = (e) => {
+    if ($("dub-lipsync")) $("dub-lipsync").checked = e.target.checked;
+  };
+  if ($("dub-lipsync")) $("dub-lipsync").addEventListener("change", (e) => {
+    if ($("dub-lipsync-dub")) $("dub-lipsync-dub").checked = e.target.checked;
+  });
   if ($("dub-rate")) $("dub-rate").onchange = (e) => {
     const v = $("dub-video");
     if (v) v.playbackRate = parseFloat(e.target.value) || 1;
@@ -1123,6 +1220,13 @@ window.addEventListener("DOMContentLoaded", async () => {
     log("Erreur de chargement des périphériques : " + e.message);
   }
   initAppearance();
+  if ($("ui-language")) {
+    $("ui-language").onchange = () => {
+      const lang = $("ui-language").value;
+      applyUiLanguage(lang);
+      api("/api/settings", { method: "POST", body: JSON.stringify({ ui_language: lang }) }).catch(() => {});
+    };
+  }
   wireDubUi();
   refreshDubStatus();
   connectEvents();
@@ -1215,6 +1319,8 @@ window.addEventListener("DOMContentLoaded", async () => {
       auto_clone_streamer: $("auto_clone_streamer") ? $("auto_clone_streamer").checked : true,
       local_reference_wav: $("local_reference_wav").value.trim(),
       local_qwen_url: $("local_qwen_url").value.trim(),
+      local_qwen_model: $("local_qwen_model") ? $("local_qwen_model").value : "auto",
+      local_qwen_similarity: $("local_qwen_similarity") ? $("local_qwen_similarity").value : "auto",
       local_qwen_voice: $("local_qwen_voice").value.trim(),
       local_qwen_autostart: $("local_qwen_autostart").checked,
       local_device: $("local_device").value,

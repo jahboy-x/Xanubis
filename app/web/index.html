@@ -16,8 +16,37 @@
 </head>
 <body>
 <header>
-  <h1>Xanubis <span class="badge">Audio → français</span></h1>
+  <h1>Xanubis <span class="badge" data-i18n="header.badge">Audio → français</span></h1>
   <div class="header-right">
+    <label class="theme-pick" title="Langue de l'interface">🌐
+      <select id="ui-language" aria-label="Langue de l'interface">
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+        <option value="de">Deutsch</option>
+        <option value="it">Italiano</option>
+        <option value="pt">Português</option>
+        <option value="nl">Nederlands</option>
+        <option value="pl">Polski</option>
+        <option value="ru">Русский</option>
+        <option value="uk">Українська</option>
+        <option value="ro">Română</option>
+        <option value="cs">Čeština</option>
+        <option value="sk">Slovenčina</option>
+        <option value="bg">Български</option>
+        <option value="hr">Hrvatski</option>
+        <option value="sv">Svenska</option>
+        <option value="da">Dansk</option>
+        <option value="fi">Suomi</option>
+        <option value="et">Eesti</option>
+        <option value="lv">Latviešu</option>
+        <option value="lt">Lietuvių</option>
+        <option value="hu">Magyar</option>
+        <option value="sl">Slovenščina</option>
+        <option value="mt">Malti</option>
+        <option value="el">Ελληνικά</option>
+      </select>
+    </label>
     <label class="theme-pick" title="Thème de couleurs">🎨
       <select id="theme-select" aria-label="Thème">
         <option value="nuit">Nuit</option>
@@ -38,7 +67,7 @@
         <option value="large">Grand texte</option>
       </select>
     </label>
-    <div id="state" class="state idle">Arrêté</div>
+    <div id="state" class="state idle" data-i18n="state.idle">Arrêté</div>
   </div>
 </header>
 
@@ -57,8 +86,8 @@
     <p class="hint" id="streamer-hint"></p>
     <p class="hint" id="streamer-status"></p>
     <div class="buttons">
-      <button id="btn-start" class="primary">▶ Traduire</button>
-      <button id="btn-stop" class="danger" disabled>■ Arrêter</button>
+      <button id="btn-start" class="primary" data-i18n="btn.start">▶ Traduire</button>
+      <button id="btn-stop" class="danger" disabled data-i18n="btn.stop">■ Arrêter</button>
     </div>
     <p class="hint" id="streamer-note"><b>Tout est automatique :</b> tape le nom du streamer / de la chaîne puis <b>Traduire</b> —
       si sa voix est déjà en mémoire elle est réutilisée, sinon 8 s du son sont captées et sa voix est clonée.
@@ -100,11 +129,28 @@
           <option value="it">Italien</option>
           <option value="pt">Portugais</option>
           <option value="nl">Néerlandais</option>
+          <option value="pl">Polonais</option>
+          <option value="ru">Russe</option>
+          <option value="uk">Ukrainien</option>
+          <option value="ro">Roumain</option>
+          <option value="cs">Tchèque</option>
+          <option value="sk">Slovaque</option>
+          <option value="bg">Bulgare</option>
+          <option value="hr">Croate</option>
+          <option value="sv">Suédois</option>
+          <option value="da">Danois</option>
+          <option value="fi">Finnois</option>
+          <option value="et">Estonien</option>
+          <option value="lv">Letton</option>
+          <option value="lt">Lituanien</option>
+          <option value="hu">Hongrois</option>
+          <option value="sl">Slovène</option>
+          <option value="mt">Maltais</option>
+          <option value="el">Grec</option>
           <option value="ja">Japonais</option>
           <option value="ko">Coréen</option>
           <option value="zh">Chinois</option>
           <option value="ar">Arabe</option>
-          <option value="ru">Russe</option>
         </select>
       </label>
       <label>Clonage de la voix
@@ -119,6 +165,7 @@
           <option value="qwen_live">Qwen / Alibaba LiveTranslate (DashScope) — clé requise</option>
         </select>
       </label>
+      <label class="check"><input type="checkbox" id="dub-lipsync-dub"> Synchronisation labiale (lip-sync, MuseTalk)</label>
     </div>
     <p class="hint" id="dub-voice-hint">« Auto » clone <b>chaque voix distincte</b> de la vidéo (un clone par locuteur,
       chacun parlant avec sa propre voix en VF). Choisis une voix déjà clonée pour faire dire <b>toutes</b> les
@@ -156,6 +203,7 @@
         <label class="inline"><input type="checkbox" id="dub-sub-src"> Sous-titres originaux</label>
         <label class="inline"><input type="checkbox" id="dub-show-transcript" checked> Transcription</label>
         <label class="inline"><input type="checkbox" id="dub-use-original"> Audio original (au lieu de la VF)</label>
+        <label class="inline"><input type="checkbox" id="dub-lipsync"> Synchronisation labiale (lip-sync)</label>
         <label class="inline">Vitesse
           <select id="dub-rate" class="rate-select">
             <option value="0.75">0,75×</option>
@@ -292,6 +340,20 @@
           Lance d'abord le serveur local
           <code>realtimetts-qwen-server --device gpu --clone-mode auto --port 18084</code>,
           mets le stream en lecture (voix forte), puis clique sur « Capter 8 s du stream ».</p>
+        <label>Qualité de la voix (Qwen3-TTS)
+          <select id="local_qwen_model">
+            <option value="auto">auto — 1.7B (plus naturelle) sur GPU, 0.6B sur CPU</option>
+            <option value="base_17">1.7B — plus naturelle et plus expressive (≈2,4 Go, GPU conseillé)</option>
+            <option value="base_06">0.6B — plus rapide, plus légère (≈1,3 Go)</option>
+          </select>
+        </label>
+        <label>Ressemblance de la voix (Qwen3-TTS)
+          <select id="local_qwen_similarity">
+            <option value="auto">auto — clone complet en doublage (voix plus ressemblante), timbre seul en direct</option>
+            <option value="full">maximale — clone complet partout (timbre + intonation ; peut garder un accent)</option>
+            <option value="speaker_only">timbre seul — sans accent étranger</option>
+          </select>
+        </label>
         <label>Serveur Qwen3-TTS local (URL)
           <input type="text" id="local_qwen_url" placeholder="http://127.0.0.1:18084">
         </label>
@@ -413,6 +475,25 @@
           <option value="de">Allemand</option>
           <option value="it">Italien</option>
           <option value="pt">Portugais</option>
+          <option value="nl">Néerlandais</option>
+          <option value="pl">Polonais</option>
+          <option value="ru">Russe</option>
+          <option value="uk">Ukrainien</option>
+          <option value="ro">Roumain</option>
+          <option value="cs">Tchèque</option>
+          <option value="sk">Slovaque</option>
+          <option value="bg">Bulgare</option>
+          <option value="hr">Croate</option>
+          <option value="sv">Suédois</option>
+          <option value="da">Danois</option>
+          <option value="fi">Finnois</option>
+          <option value="et">Estonien</option>
+          <option value="lv">Letton</option>
+          <option value="lt">Lituanien</option>
+          <option value="hu">Hongrois</option>
+          <option value="sl">Slovène</option>
+          <option value="mt">Maltais</option>
+          <option value="el">Grec</option>
         </select>
       </label>
       <label class="check"><input type="checkbox" id="save_translation"> Enregistrer la traduction en .wav (dossier enregistrements)</label>

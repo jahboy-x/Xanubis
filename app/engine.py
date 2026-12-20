@@ -248,6 +248,7 @@ class Engine:
                     reference_ref_text=str(settings.get("local_reference_ref_text") or "").strip(),
                     qwen_url=str(settings.get("local_qwen_url") or "").strip() or DEFAULT_QWEN_URL,
                     qwen_voice=str(settings.get("local_qwen_voice") or "").strip() or DEFAULT_QWEN_VOICE,
+                    qwen_similarity=str(settings.get("local_qwen_similarity") or "auto").strip(),
                     backend=settings.get("translate_backend") or "auto",
                     device=settings.get("local_device") or "auto",
                     voice_filter=bool(settings.get("local_voice_filter", True)),

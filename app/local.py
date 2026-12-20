@@ -44,6 +44,9 @@ ASR_ENGINES = ("auto", "phonon", "whisper")
 TTS_ENGINES = ("auto", "qwen3tts", "xtts", "sapi")
 DEFAULT_QWEN_URL = "http://127.0.0.1:18084"
 DEFAULT_QWEN_VOICE = "streamer"
+# Modeles Qwen3-TTS (GGUF telecharge au 1er lancement) : 1.7B = voix plus naturelle.
+QWEN_MODEL_06B = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+QWEN_MODEL_17B = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 MULTILINGUAL_PHONON = ("phonon-2.5", "phonon25", "phonon-2-5")
 REF_PHONON_MODEL = "phonon-2.5"          # multilingue : texte de reference dans la langue du streamer
 MIN_REFERENCE_SPEECH_S = 4.0             # moins de parole propre que ca : avertir l'utilisateur
@@ -93,6 +96,59 @@ def qwen_health(url: str, timeout: float = 3.0) -> bool:
         return str(h.get("status")) == "ok" and not h.get("stalled")
     except Exception:
         return False
+
+
+def qwen_model_id(choice: str = "auto", device: str = "auto") -> str:
+    """Modele Qwen3-TTS a charger : 1.7B (plus naturelle) sur GPU, 0.6B sur CPU."""
+    c = str(choice or "auto").strip().lower()
+    if c in ("base_06", "0.6b", "06"):
+        return QWEN_MODEL_06B
+    if c in ("base_17", "1.7b", "17"):
+        return QWEN_MODEL_17B
+    if c in ("", "auto", "default"):
+        return QWEN_MODEL_06B if str(device or "").strip().lower() == "cpu" else QWEN_MODEL_17B
+    return QWEN_MODEL_17B if "1.7" in c else QWEN_MODEL_06B
+
+
+def qwen_running_model(url: str, timeout: float = 3.0) -> str:
+    """Modele reellement charge par le serveur Qwen3-TTS ('' si inconnu)."""
+    try:
+        c = _qwen_get((url or DEFAULT_QWEN_URL).rstrip("/") + "/v1/capabilities", timeout=timeout)
+        return str((c.get("model") or {}).get("model_id")
+                   or (c.get("engine") or {}).get("model_id") or "")
+    except Exception:
+        return ""
+
+
+def qwen_clone_mode(similarity: str = "auto", live: bool = False) -> str:
+    """Mode de clonage Qwen3-TTS : "auto" (clone complet ICL) ou "speaker_only".
+
+    - "auto" (defaut) : clone complet en doublage (timbre + intonation du
+      locuteur, voix plus ressemblante), timbre seul en direct (sans accent
+      etranger, car l'echantillon du streamer est souvent en anglais).
+    - "full" : clone complet partout (ressemblance maximale).
+    - "speaker_only" : timbre seul partout (sans accent etranger).
+    """
+    s = str(similarity or "auto").strip().lower()
+    if s in ("full", "high", "icl", "max", "complete"):
+        return "auto"
+    if s in ("speaker_only", "neutral", "timbre"):
+        return "speaker_only"
+    return "speaker_only" if live else "auto"
+
+
+def tts_text(text: str) -> str:
+    """Texte propre pour la synthese : espaces normalises + ponctuation finale.
+
+    Une phrase sans point final (fragment Whisper) donne une intonation plate :
+    on ajoute un point pour une chute naturelle de la voix.
+    """
+    t = " ".join(str(text or "").split())
+    if not t:
+        return t
+    if t[-1] not in ".!?…:;\"'»)]":
+        t += "."
+    return t
 
 
 def qwen_list_voices(url: str, timeout: float = 10.0) -> list:
@@ -160,6 +216,7 @@ class LocalConfig:
     reference_ref_text: str = ""         # texte prononce dans l'echantillon (clone complet ICL)
     qwen_url: str = DEFAULT_QWEN_URL     # serveur Qwen3-TTS local (realtimetts-qwen-server)
     qwen_voice: str = DEFAULT_QWEN_VOICE  # nom de la voix clonee cote serveur
+    qwen_similarity: str = "auto"       # auto | full (clone complet) | speaker_only
     backend: str = "auto"               # moteur de traduction (argos / deeptranslator / auto)
     device: str = "auto"                 # auto | cpu | cuda
     voice_filter: bool = True            # n'accepte que la voix du streamer (ignore musique et jeu)
@@ -944,16 +1001,20 @@ class LocalSession:
             self.on_status(f"Voix clonee '{name}' active (Qwen3-TTS).")
         # duree attendue ~ 0,09 s par caractere ; le serveur Qwen derive parfois et
         # genere plusieurs minutes pour une phrase. On borne les tokens generes.
+        clean = tts_text(text)
         lang = normalize_lang(self.cfg.target_language) or "fr"
-        expected_s = max(1.2, len(text) * 0.09 + 0.8)
+        expected_s = max(1.2, len(clean) * 0.09 + 0.8)
         max_tokens = int(expected_s * 12.5) + 8
-        # Mode "speaker_only" : le modele prononce le texte dans la langue cible avec
-        # l'accent natif (francais) tout en gardant le timbre du streamer. Le clone
-        # complet ICL (mode "auto") avec une reference anglaise gardait l'accent anglais.
-        payload = {"input": text, "voice": self.cfg.qwen_voice or DEFAULT_QWEN_VOICE,
+        # Mode de clonage selon le reglage "Ressemblance de la voix" : en direct,
+        # "speaker_only" par defaut (timbre seul, pas d'accent etranger) car la
+        # reference du streamer est souvent en anglais ; "full" force le clone
+        # complet ICL (timbre + intonation, plus ressemblant).
+        # temperature/top_p/top_k/repetition_penalty = reglages recommandes Qwen3-TTS.
+        payload = {"input": clean, "voice": self.cfg.qwen_voice or DEFAULT_QWEN_VOICE,
                    "response_format": "pcm", "language": lang,
-                   "clone_mode": "speaker_only",
-                   "temperature": 0.85, "top_p": 0.95,
+                   "clone_mode": qwen_clone_mode(self.cfg.qwen_similarity, live=True),
+                   "temperature": 0.9, "top_p": 0.95, "top_k": 50,
+                   "repetition_penalty": 1.05,
                    "max_new_tokens": max_tokens}
         # Qwen renvoie parfois un audio muet (502) : une nouvelle tentative suffit.
         # En francais, la voix est legerement acceleree (atempo) pour reduire le retard.

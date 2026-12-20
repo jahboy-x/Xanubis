@@ -51,7 +51,7 @@ MAX_SPEAKERS = 8
 DIARIZE_THRESHOLD = 0.45  # similarite cosinus minimale pour un meme locuteur
 # (meme voix : ~0.45-0.90 selon la longueur des repliques ; voix differentes : ~0.0-0.20)
 QWEN_DUB_RATE = 2.0       # vitesse d'envoi vers Qwen / Alibaba LiveTranslate (2x temps reel)
-MAX_SEGMENT_FIT_TEMPO = 1.8
+MAX_SEGMENT_FIT_TEMPO = 1.35
 # Separation voix/ambiance (Demucs, processeur) : seulement pour les videos
 # courtes. Au-dela, elle prendrait des dizaines de minutes (film) : on la saute.
 SEP_MAX_S = 480.0
@@ -74,6 +74,7 @@ STEP_DEFS = [
     ("translate", "Traduction des répliques"),
     ("synth", "Clonage des voix et synthèse de la VF"),
     ("mux", "Montage du lecteur vidéo (VF + sous-titres)"),
+    ("lipsync", "Synchronisation labiale (lip-sync)"),
     ("done", "Prêt à regarder"),
 ]
 
@@ -1281,21 +1282,29 @@ def mix_dub_audio(duration_s: float, items, rate: int = OUTPUT_RATE) -> np.ndarr
 
 
 def synth_qwen_local(url: str, voice: str, text: str, lang: str = "fr",
-                     timeout: float = 180.0) -> bytes:
-    """Synthese d'une replique avec la voix clonee du locuteur (serveur Qwen3-TTS local)."""
-    from .local import DEFAULT_QWEN_URL, _qwen_post
+                     timeout: float = 180.0, clone_mode: str = "auto") -> bytes:
+    """Synthese d'une replique avec la voix clonee du locuteur (serveur Qwen3-TTS local).
+
+    clone_mode "auto" = clone complet ICL (timbre + intonation de reference :
+    voix la plus ressemblante) ; "speaker_only" = empreinte du locuteur seule
+    (sans accent etranger).
+    """
+    from .local import DEFAULT_QWEN_URL, _qwen_post, tts_text
 
     base = (url or DEFAULT_QWEN_URL).rstrip("/")
     code = normalize_lang(lang) or "fr"
-    expected_s = max(1.2, len(text) * 0.09 + 0.8)
+    clean = tts_text(text)
+    expected_s = max(1.2, len(clean) * 0.09 + 0.8)
     max_tokens = int(expected_s * 12.5) + 16
-    # clone_mode "speaker_only" = empreinte du locuteur seulement (sans l'audio ni
-    # le texte de reference, souvent anglais) : la voix garde le timbre du
-    # locuteur mais parle la langue cible sans accent etranger.
+    # "auto" = clone complet ICL quand la voix a un texte de reference (cas du
+    # doublage : le texte prononce est connu), sinon repli x-vector automatique.
+    # "speaker_only" = timbre seul (sans l'audio ni le texte de reference).
+    # temperature/top_p/top_k/repetition_penalty = reglages recommandes Qwen3-TTS.
     payload = {
-        "input": text, "voice": voice, "response_format": "pcm",
-        "language": code, "clone_mode": "speaker_only",
-        "temperature": 0.85, "top_p": 0.95, "max_new_tokens": max_tokens,
+        "input": clean, "voice": voice, "response_format": "pcm",
+        "language": code, "clone_mode": clone_mode or "auto",
+        "temperature": 0.9, "top_p": 0.95, "top_k": 50,
+        "repetition_penalty": 1.05, "max_new_tokens": max_tokens,
     }
     last_exc: Optional[Exception] = None
     for attempt in range(2):
@@ -1432,7 +1441,8 @@ def ensure_qwen_ready(settings: dict, log: Callable[[str], None],
     log("Démarrage du serveur Qwen3-TTS local (clone multi-voix)…")
     try:
         from .server import ensure_qwen_server
-        ensure_qwen_server(url, device=str(settings.get("local_device") or "auto"), log=log)
+        ensure_qwen_server(url, device=str(settings.get("local_device") or "auto"), log=log,
+                           model=str(settings.get("local_qwen_model") or "auto"))
     except Exception as exc:
         log(f"Démarrage Qwen3-TTS impossible : {exc}")
     deadline = time.time() + 150
@@ -1478,9 +1488,10 @@ def run_local_tts(job: dict, refs: dict, job_dir: Path, settings: dict, url: str
     Si `single_voice` est fourni, toutes les repliques sont dites avec cette voix
     clonee (choisie par l'utilisateur) au lieu de cloner chaque locuteur.
     """
-    from .local import qwen_delete_voice, qwen_register_voice
+    from .local import qwen_clone_mode, qwen_delete_voice, qwen_register_voice
 
     target = job["target_language"]
+    clone_mode = qwen_clone_mode(str(settings.get("local_qwen_similarity") or "auto"), live=False)
     speakers = job["speakers"]
     voices: dict[str, str] = {}
     registered: list[str] = []
@@ -1553,8 +1564,16 @@ def run_local_tts(job: dict, refs: dict, job_dir: Path, settings: dict, url: str
                 end_limit = nxt if nxt is not None else float(job["duration"])
                 slot = max(0.25, end_limit - start)
                 try:
-                    pcm = synth_qwen_local(url, voice, fr, target)
+                    pcm = synth_qwen_local(url, voice, fr, target, clone_mode=clone_mode)
                     pcm = fit_pcm_to_slot(pcm, OUTPUT_RATE, slot)
+                    # Voix naturelle (acceleration plafonnee) : si la replique
+                    # precedente deborde encore, on decale legerement ce debut au
+                    # lieu de superposer deux voix ; le calage se retablit au
+                    # prochain silence.
+                    if items:
+                        prev_start, prev_pcm = items[-1]
+                        prev_end = prev_start + (len(prev_pcm) / 2.0) / float(OUTPUT_RATE)
+                        start = max(start, prev_end + 0.05)
                     items.append((start, pcm))
                 except Exception as exc:
                     fails += 1
@@ -1711,8 +1730,11 @@ class DubManager:
             "audio_url": self._url(job, "audio"),
             "vtt_fr_url": self._url(job, "vtt_fr"),
             "vtt_src_url": self._url(job, "vtt_src"),
+            "lipsync_url": self._url(job, "dubbed_lipsync"),
+            "dubbed_plain_url": self._url(job, "dubbed_plain") or self._url(job, "dubbed") or self._url(job, "audio"),
             "has_video": bool(job.get("has_video")),
             "dubbed_is_video": bool(files.get("dubbed") and os.path.exists(files.get("dubbed") or "")),
+            "has_lipsync": bool(self._url(job, "dubbed_lipsync")),
             "download_name": job.get("name") or jid,
         }
         return snap
@@ -1853,6 +1875,8 @@ class DubManager:
                 "source_language": "",
                 "voice_mode": "single" if sel_voice else "multi",
                 "selected_voice": sel_voice,
+                "lipsync": bool(options.get("lipsync") if "lipsync" in options
+                                else s0.get("dub_lipsync")),
                 "duration": 0.0,
                 "has_video": False,
                 "speakers": [],
@@ -1980,6 +2004,7 @@ class DubManager:
                                 + (" (vidéo détectée)." if media["has_video"] else " (audio seul)."))
             # 1b) garder l'ambiance d'origine (musique, effets) : separation voix/accompagnement
             asr_samples = samples
+            ref_samples: Optional[np.ndarray] = None   # voix isolees (Demucs) pour diarisation + clone
             bed_samples: Optional[np.ndarray] = None
             raw_bed = False
             sparse = False
@@ -2015,6 +2040,9 @@ class DubManager:
                 if sep is not None:
                     self._log_line(job, f"Séparation terminée en {time.time() - t_sep:.0f} s.")
                     bed_samples = sep["bed"]  # ambiance toujours remise sous la VF
+                    # Voix isolees (sans musique ni bruitages) : meilleures
+                    # empreintes de locuteur et voix clonee plus ressemblante.
+                    ref_samples = sep["vocals"]
                     speech_voc = _clips_duration(vad_clip_timestamps(
                         sep["vocals"], threshold=0.06, min_silence_ms=300, pad_ms=200))
                     self._log_line(job, f"Voix isolées : {speech_voc:.1f} s détectées.")
@@ -2053,8 +2081,9 @@ class DubManager:
             # 3) diarisation
             self._set_stage(job, "diarize", "Identification des différents locuteurs…")
             _check(cancel)
-            segments = diarize_segments(asr_samples, segments)
-            refs = build_speaker_references(asr_samples, segments)
+            clone_src = ref_samples if ref_samples is not None else asr_samples
+            segments = diarize_segments(clone_src, segments)
+            refs = build_speaker_references(clone_src, segments)
             order: list[str] = []
             for seg in segments:
                 spk = seg.get("speaker") or "S1"
@@ -2163,9 +2192,26 @@ class DubManager:
             if media["has_video"]:
                 dubbed_path = mux_video(src, dub_wav, job_dir,
                                         lambda m: self._log_line(job, m))
+            plain_dubbed_path = dubbed_path
+            if dubbed_path is not None and job.get("lipsync"):
+                self._set_stage(job, "lipsync", "Synchronisation labiale (lip-sync)…")
+                try:
+                    from . import lipsync
+                    synced = lipsync.run(dubbed_path, dub_wav,
+                                         job_dir / "dubbed_lipsync.mp4",
+                                         log=lambda m: self._log_line(job, m),
+                                         cancel=lambda: bool(job.get("cancel")))
+                    if synced is not None:
+                        dubbed_path = synced
+                except Exception as exc:
+                    self._log_line(job, f"Lip-sync ignore ({exc}).")
             files = {"audio": str(dub_wav), "vtt_fr": str(vtt_fr), "vtt_src": str(vtt_src)}
             if dubbed_path is not None:
                 files["dubbed"] = str(dubbed_path)
+            if job.get("lipsync") and dubbed_path is not None and str(dubbed_path) != str(plain_dubbed_path):
+                files["dubbed_lipsync"] = str(dubbed_path)
+                if plain_dubbed_path is not None:
+                    files["dubbed_plain"] = str(plain_dubbed_path)
             with self._lock:
                 job["files"] = files
                 job["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")

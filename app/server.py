@@ -189,16 +189,33 @@ def _qwen_server_exe() -> "Path | None":
     return None
 
 
-def ensure_qwen_server(url: str, device: str = "auto", log=None) -> None:
+def ensure_qwen_server(url: str, device: str = "auto", log=None, model: str = "auto") -> None:
     """Demarre le serveur Qwen3-TTS local s'il ne repond pas deja (sans bloquer l'UI)."""
     global _qwen_proc
     say = log or (lambda m: None)
-    from .local import DEFAULT_QWEN_URL, qwen_health
+    from .local import (DEFAULT_QWEN_URL, QWEN_MODEL_06B, QWEN_MODEL_17B,
+                        qwen_health, qwen_model_id, qwen_running_model)
 
     url = (url or DEFAULT_QWEN_URL).strip() or DEFAULT_QWEN_URL
+    wanted = qwen_model_id(model, device)
     if qwen_health(url):
-        say("Serveur Qwen3-TTS deja actif : clonage vocal disponible.")
-        return
+        running = qwen_running_model(url)
+        if not running or running == wanted:
+            say("Serveur Qwen3-TTS deja actif : clonage vocal disponible.")
+            return
+        # Un autre modele tourne (changement de reglage) : on ne remplace que le
+        # serveur demarre par ce portail.
+        with _qwen_lock:
+            ours = _qwen_proc is not None and _qwen_proc.poll() is None
+        if not ours:
+            say(f"Serveur Qwen3-TTS deja actif avec {running.split('/')[-1]} "
+                f"(modele demande : {wanted.split('/')[-1]}) : relance le portail pour changer.")
+            return
+        say(f"Changement de modele Qwen3-TTS : {running.split('/')[-1]} -> {wanted.split('/')[-1]}...")
+        stop_qwen_server()
+        deadline = time.time() + 10.0
+        while time.time() < deadline and qwen_health(url, timeout=0.6):
+            time.sleep(0.3)
     with _qwen_lock:
         if _qwen_proc is not None and _qwen_proc.poll() is None:
             return  # un demarrage est deja en cours
@@ -215,7 +232,11 @@ def ensure_qwen_server(url: str, device: str = "auto", log=None) -> None:
         clone_mode = "speaker_only" if dev == "cpu" else "auto"
         cmd = [str(exe), "--device", dev, "--clone-mode", clone_mode,
                "--host", host, "--port", str(port)]
-        say("Demarrage du serveur Qwen3-TTS (1er lancement : chargement du modele, ~30 s)...")
+        if wanted != QWEN_MODEL_06B:
+            cmd += ["--model-id", wanted]
+        size = "2,4 Go" if wanted == QWEN_MODEL_17B else "1,3 Go"
+        say(f"Demarrage du serveur Qwen3-TTS ({wanted.split('/')[-1]}, telechargement {size} "
+            "au 1er lancement, puis chargement ~30 s)...")
         try:
             log_dir = config.ROOT / "enregistrements"
             log_dir.mkdir(exist_ok=True)
@@ -252,7 +273,14 @@ def stop_qwen_server() -> None:
     if proc is None or proc.poll() is not None:
         return
     try:
-        proc.terminate()
+        if os.name == "nt":
+            # taskkill /T tue aussi le processus Python lance par le lanceur .exe
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            proc.terminate()
         proc.wait(timeout=8)
     except Exception:
         try:
@@ -314,6 +342,18 @@ def make_handler():
                 return self._file(WEB_DIR / "index.html", "text/html; charset=utf-8")
             if p == "/app.js":
                 return self._file(WEB_DIR / "app.js", "application/javascript; charset=utf-8")
+            if p == "/api/i18n":
+                lang = (parse_qs(u.query).get("lang") or ["fr"])[0]
+                lang = (lang or "fr").lower().split("-")[0]
+                if lang == "fr":
+                    return self._json({})
+                fpath = WEB_DIR / "i18n" / (lang + ".json")
+                if fpath.is_file():
+                    try:
+                        return self._json(json.loads(fpath.read_text(encoding="utf-8")))
+                    except Exception:
+                        return self._json({})
+                return self._json({}, 404)
             if p == "/style.css":
                 return self._file(WEB_DIR / "style.css", "text/css; charset=utf-8")
             if p == "/api/devices":
@@ -410,7 +450,7 @@ def make_handler():
         def _dub_media(self, qs):
             job_id = (qs.get("job") or [""])[0]
             kind = (qs.get("kind") or ["original"])[0]
-            if kind not in ("original", "dubbed", "audio", "vtt_fr", "vtt_src"):
+            if kind not in ("original", "dubbed", "audio", "vtt_fr", "vtt_src", "dubbed_lipsync", "dubbed_plain"):
                 return self._json({"error": "type inconnu"}, 400)
             path = dub.MANAGER.file_for(job_id, kind)
             if path is None:
@@ -1240,6 +1280,15 @@ def make_handler():
                 if p == "/api/settings":
                     s = config.save_settings(body)
                     HUB.emit("log", {"msg": "Reglages enregistres."})
+                    if "local_qwen_model" in body:
+                        try:
+                            ensure_qwen_server(
+                                str(s.get("local_qwen_url") or ""),
+                                device=s.get("local_device") or "auto",
+                                log=lambda m: HUB.emit("log", {"msg": m}),
+                                model=s.get("local_qwen_model") or "auto")
+                        except Exception:
+                            pass
                     return self._json({"ok": True, "has_api_key": bool(s.get("api_key"))})
                 if p == "/api/test_key":
                     # verifie juste que la cle est definie (aucun appel facture)
@@ -1314,7 +1363,8 @@ def run(open_browser: bool = True) -> None:
             and settings.get("local_qwen_autostart", True)
             and local_tts in ("auto", "qwen3tts")):
         ensure_qwen_server(str(settings.get("local_qwen_url") or ""),
-                           device=settings.get("local_device") or "auto", log=_say)
+                           device=settings.get("local_device") or "auto", log=_say,
+                           model=settings.get("local_qwen_model") or "auto")
 
     # traduction locale gratuite Index-Translate-2B (sans cle) si choisie ou en auto
     if str(settings.get("translate_backend") or "auto").lower() in ("index_translate", "auto"):

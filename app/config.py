@@ -10,6 +10,8 @@ ENV_PATH = ROOT / ".env"
 CONFIG_PATH = ROOT / "config.json"
 
 DEFAULTS = {
+    # langue de l'interface graphique (fr, en, ...)
+    "ui_language": "fr",
     # "local" (gratuit, sans cle), "qwen", "fish" ou "elevenlabs"
     "provider": "local",
     # --- Local (gratuit, aucune cle) ---
@@ -20,6 +22,11 @@ DEFAULTS = {
     "local_reference_wav": "",
     "local_reference_ref_text": "",
     "local_qwen_url": "http://127.0.0.1:18084",
+    # modele Qwen3-TTS local : auto (1.7B sur GPU, 0.6B sur CPU), base_17 ou base_06
+    "local_qwen_model": "auto",
+    # ressemblance de la voix : auto (clone complet en doublage, timbre seul en direct),
+    # full (clone complet partout) ou speaker_only (timbre seul partout)
+    "local_qwen_similarity": "auto",
     "local_qwen_voice": "streamer",
     "local_qwen_autostart": True,
     "local_device": "auto",
@@ -39,6 +46,8 @@ DEFAULTS = {
     "dub_target_language": "fr",
     # voix : auto = cloner chaque voix de la video ; sinon nom d'une voix clonee
     "dub_voice": "auto",
+    # synchronisation labiale de la video doublee (MuseTalk)
+    "dub_lipsync": False,
     # modele Whisper du doublage : auto = large-v3 s'il est en cache, sinon small
     "dub_asr_model": "auto",
     "translate_backend": "auto",

@@ -20,3 +20,8 @@ outils/
 plugin/live_translate/cloudflared.exe
 plugin/live_translate/URL_ACCES.txt
 plugin/live_translate/portail.log
+
+# MuseTalk (poids lourds, installation locale)
+vendor/
+# Scripts d'essai / generation (non necessaires a l'application)
+essais/

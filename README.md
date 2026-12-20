@@ -84,6 +84,11 @@ no extension, no link to paste.
 | **ElevenLabs** | — | — | real-time translation with cloned voice | `ELEVENLABS_API_KEY` (enterprise plans only) |
 | **Qwen / Alibaba LiveTranslate** | DashScope WebSocket (built-in cloning) | — | real-time cloned voice | `DASHSCOPE_API_KEY` (Singapore region) |
 
+> **Note (live streaming):** for direct streaming translation, leave the
+> configuration as-is and keep **Phonon** as the speech recogniser (fast,
+> English). Phonon is the default for live translation and should not be
+> changed unless you need another language.
+
 ### Automatic voice memory
 
 * **"Streamer / creator name"** field: type the name then click **Translate**. If
@@ -188,12 +193,31 @@ French / original subtitles, transcript, original ↔ dub audio switch, download
   If the cloud engine fails, the local pipeline takes over automatically (a
   warning is written to the log).
 
-### Voices without a foreign accent
+> **Note (video translation):** for video dubbing, use **Whisper** with its
+> largest model (**large-v3**). Set `dub_asr_model` to `large-v3` (or leave it
+> on `auto`, which picks `large-v3` when it is already cached). This gives the
+> best transcription quality for the dub.
 
-Dubbing clones the speaker's **voice fingerprint** (`clone_mode: speaker_only`),
-without reusing the reference audio or text: the voice keeps the speaker's
-timbre but pronounces French like a native speaker, without an English accent.
-The text is sent with the target language (`fr`, `es`, `de`…).
+### Voice similarity (Qwen3-TTS)
+
+* **Dubbing** (default): each speaker gets a **full clone** (`clone_mode: auto`,
+  ICL) built from the voice-isolated audio (Demucs) and the exact text that
+  speaker says. The voice keeps the timbre **and** the intonation of the
+  original speaker, so it sounds closer to the source. The text is sent with
+  the target language (`fr`, `es`, `de`…).
+* **Live translation** (default): `clone_mode: speaker_only` keeps the speaker's
+  timbre only, without the reference audio or text, so the voice pronounces
+  French like a native speaker, without an English accent.
+* Settings → *Qwen3-TTS voice similarity*: `auto` (above), `full` (full clone
+  everywhere, maximum similarity, may keep an accent) or `speaker_only` (timbre
+  only everywhere, no foreign accent).
+
+To keep the voice lively (less robotic): GPU runs use the **1.7B** Qwen3-TTS
+model by default (0.6B stays available in Settings → *Qwen3-TTS voice quality*),
+synthesis uses the recommended sampling (temperature 0.9, top-p 0.95, top-k 50,
+repetition penalty 1.05), each line gets a final punctuation mark, and speed-up
+is capped at 1.35× (a line that still runs long moves the next start slightly
+instead of overlapping it).
 
 ### Original ambience (music, sound effects, ambience)
 
@@ -238,6 +262,11 @@ In `enregistrements/doublages/<job>/`:
 
 ### Known limits
 
+* **Labial (lip-sync) is experimental**: the optional "Synchronisation labiale
+  (lip-sync)" checkbox uses MuseTalk 1.5 to redraw the mouth to match the
+  French audio. It requires MuseTalk and its weights in `vendor/MuseTalk`
+  (not shipped). If MuseTalk is missing or fails, the dubbed video is kept
+  unchanged (no lip-sync). Results vary by video and are not guaranteed.
 * Segments come from Whisper: good overall sync, not to the hundredth of a
   second; overlapping lines are not separated (distinct voices are grouped by
   speaker, up to 8).
@@ -366,9 +395,12 @@ provider.
 
 Installed by `realtimetts[qwen-server]`: the portal starts
 `realtimetts-qwen-server --device gpu --clone-mode auto --port 18084`
-automatically at launch (the Qwen3-TTS model is downloaded on first use). Cloned
-voices are created on demand (8 s of speech) and deleted after dubbing. Without
-this server, live translation uses the Windows voice.
+automatically at launch. On GPU it loads the **1.7B Base** model (most natural,
+≈2.4 GB, downloaded on first use); on CPU it uses the **0.6B Base** model
+(≈1.3 GB). Settings → *Qualité de la voix (Qwen3-TTS)*: `auto`, `1.7B` or
+`0.6B`; changing the setting restarts the local server. Cloned voices are
+created on demand (8 s of speech) and deleted after dubbing. Without this
+server, live translation uses the Windows voice.
 
 ### API keys (optional, cloud engines)
 
@@ -432,6 +464,7 @@ shown in the terminal and in `URL_ACCES.txt`.
 | Dubbed video without music or sound effects | old version / missing original audio | update: the original audio is kept under the dub (long videos) or remixed after Demucs (≤ 8 min). Check the log and the job warning. |
 | French subtitles not visible in the downloaded file | player hiding embedded tracks | the MP4 contains the `mov_text` tracks French (`fra`, default) and Original; in VLC/MPV pick the "VF" track. In the interface, the *Sous-titres VF* checkbox shows the VTT track. |
 | English accent in the dub | old job (clone built with an English reference) | run the dubbing again: synthesis uses the speaker fingerprint only (`speaker_only`), without the source accent. |
+| Robotic or flat voice in the dub | 0.6B model or old job | Settings → *Qwen3-TTS voice quality* → `1.7B` (or `auto` on GPU), then run the dubbing again. |
 | Dubbing a movie is very slow | Demucs on CPU, Whisper on CPU | separation is skipped beyond 8 min; Whisper large-v3 is batched on CUDA GPU. |
 | `Aucun périphérique` | no active audio output | plug in headphones or an output, restart. |
 | Subtitles but no sound (live) | wrong output selected | pick another device, or *Écoute dans le navigateur*. |
