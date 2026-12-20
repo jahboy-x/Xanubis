@@ -34,6 +34,67 @@ from . import dsp
 from .translate import normalize_lang, translate_text
 
 INPUT_RATE = 16000   # format recu du moteur de capture
+
+
+_NVIDIA_DLL_HANDLES: list = []
+_NVIDIA_DLLS_READY = False
+
+
+def _enable_nvidia_dlls() -> None:
+    """Ajoute les DLL CUDA installees par pip (nvidia-cublas-cu12...) au chemin.
+
+    CTranslate2 (faster-whisper GPU) charge cublas64_12.dll dynamiquement : sans
+    ce dossier dans le chemin de recherche, le modele se charge mais la premiere
+    transcription echoue. Les handles de os.add_dll_directory doivent rester
+    vivants pendant toute la duree du processus.
+    """
+    global _NVIDIA_DLLS_READY
+    if _NVIDIA_DLLS_READY or os.name != "nt":
+        return
+    _NVIDIA_DLLS_READY = True
+    try:
+        import site
+        import sysconfig
+    except Exception:
+        return
+    roots: list = []
+    try:
+        roots.append(Path(sysconfig.get_paths().get("purelib") or ""))
+    except Exception:
+        pass
+    try:
+        for p in site.getsitepackages():
+            roots.append(Path(p))
+    except Exception:
+        pass
+    try:
+        roots.append(Path(site.getusersitepackages()))
+    except Exception:
+        pass
+    seen: set = set()
+    for root in roots:
+        nv = root / "nvidia"
+        if not nv.is_dir():
+            continue
+        for sub in ("cublas", "cuda_runtime", "cuda_nvrtc", "cudnn", "cufft", "curand"):
+            d = nv / sub / "bin"
+            try:
+                key = str(d.resolve()).lower()
+            except Exception:
+                key = str(d).lower()
+            if d.is_dir() and key not in seen:
+                seen.add(key)
+                try:
+                    _NVIDIA_DLL_HANDLES.append(os.add_dll_directory(str(d)))
+                except Exception:
+                    pass
+                try:
+                    os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+                except Exception:
+                    pass
+
+
+INPUT_RATE = 16000   # format recu du moteur de capture
 OUTPUT_RATE = 24000  # PCM 16 bits mono renvoye au moteur de lecture
 
 DEFAULT_WHISPER_MODEL = "small"
@@ -446,10 +507,13 @@ class _WhisperASR:
     def __init__(self, model: str, device: str, language: str, on_status, on_error):
         from faster_whisper import WhisperModel
 
+        self._model_name = model
         self.language = language
         device = device or "auto"
         prefer = "cuda" if device == "auto" else device
         compute = "float16" if prefer == "cuda" else "int8"
+        if prefer == "cuda":
+            _enable_nvidia_dlls()
         try:
             on_status(f"Chargement du modele Whisper '{model}' ({prefer})...")
             self.model = WhisperModel(model, device=prefer, compute_type=compute)
@@ -460,9 +524,23 @@ class _WhisperASR:
             self.model = WhisperModel(model, device="cpu", compute_type="int8")
 
     def transcribe(self, samples: np.ndarray):
-        segments, info = self.model.transcribe(
-            samples, language=(self.language or None),
-            beam_size=1, vad_filter=False, condition_on_previous_text=False)
+        try:
+            segments, info = self.model.transcribe(
+                samples, language=(self.language or None),
+                beam_size=1, vad_filter=False, condition_on_previous_text=False)
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "cublas" in msg or "cuda" in msg:
+                try:
+                    from faster_whisper import WhisperModel
+                    self.model = WhisperModel(self._model_name, device="cpu", compute_type="int8")
+                except Exception:
+                    raise exc
+                segments, info = self.model.transcribe(
+                    samples, language=(self.language or None),
+                    beam_size=1, vad_filter=False, condition_on_previous_text=False)
+            else:
+                raise
         text = " ".join(s.text.strip() for s in segments).strip()
         return text, str(getattr(info, "language", None) or self.language or "")
 
