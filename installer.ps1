@@ -50,10 +50,5 @@ if (-not (Test-Path ".\.env")) {
     Write-Host "Fichier .env cree : remplis DASHSCOPE_API_KEY (ou fais-le depuis l'interface)." -ForegroundColor Yellow
 }
 
-# 5. Auto-test audio
-Write-Host ""
-Write-Host "Test du chemin audio (loopback Windows)..." -ForegroundColor Cyan
-& $vpy ".\tests\probe_audio.py"
-
 Write-Host ""
 Write-Host "Installation terminee. Lance : .\demarrer.bat" -ForegroundColor Green

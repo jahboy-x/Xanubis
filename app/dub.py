@@ -1491,7 +1491,14 @@ def run_local_tts(job: dict, refs: dict, job_dir: Path, settings: dict, url: str
     from .local import qwen_clone_mode, qwen_delete_voice, qwen_register_voice
 
     target = job["target_language"]
-    clone_mode = qwen_clone_mode(str(settings.get("local_qwen_similarity") or "auto"), live=False)
+    src_lang = normalize_lang(str(job.get("source_language") or ""))
+    tgt_lang = normalize_lang(str(target or "")) or "fr"
+    cross_lingual = (src_lang != tgt_lang) if src_lang else True
+    clone_mode = qwen_clone_mode(str(settings.get("local_qwen_similarity") or "auto"),
+                                 live=False, cross_lingual=cross_lingual)
+    log("Clonage vocal : " + ("timbre seul (sans accent étranger, la voix d'origine est dans une autre langue)."
+                              if clone_mode == "speaker_only" else
+                              "clone complet (timbre + intonation de la voix d'origine)."))
     speakers = job["speakers"]
     voices: dict[str, str] = {}
     registered: list[str] = []
@@ -1967,7 +1974,9 @@ class DubManager:
             single_voice = str(voice_opt or "").strip()
             if single_voice.lower() in ("auto", "multi", "multi-voix", "clone"):
                 single_voice = ""
-            engine = select_engine(settings, options.get("engine") or "auto")
+            # sans moteur choisi explicitement, respecter le reglage dub_engine
+            # (sinon "auto" forcait Qwen cloud des qu'une cle DashScope existait)
+            engine = select_engine(settings, options.get("engine") or settings.get("dub_engine") or "auto")
             if single_voice and engine == "qwen_live":
                 self._log_line(job, f"Voix unique « {single_voice} » choisie : le doublage passe "
                                     "par Qwen3-TTS local (le moteur Qwen / Alibaba LiveTranslate clone les voix lui-même).")

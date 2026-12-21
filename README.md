@@ -35,9 +35,8 @@ Twitch / YouTube / game / meeting ──► Windows output ──► WASAPI loop
 9. [Costs](#9-costs)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Repository layout](#11-repository-layout)
-12. [Tests](#12-tests)
-13. [Legal and ethics](#13-legal-and-ethics)
-14. [Components and references](#14-components-and-references)
+12. [Legal and ethics](#12-legal-and-ethics)
+13. [Components and references](#13-components-and-references)
 
 ---
 
@@ -200,17 +199,18 @@ French / original subtitles, transcript, original ↔ dub audio switch, download
 
 ### Voice similarity (Qwen3-TTS)
 
-* **Dubbing** (default): each speaker gets a **full clone** (`clone_mode: auto`,
-  ICL) built from the voice-isolated audio (Demucs) and the exact text that
-  speaker says. The voice keeps the timbre **and** the intonation of the
-  original speaker, so it sounds closer to the source. The text is sent with
-  the target language (`fr`, `es`, `de`…).
+* **Dubbing** (default, `auto`): when the source language differs from the
+  target language the clone uses `clone_mode: speaker_only` (timbre only,
+  speaker fingerprint from the voice-isolated audio). The dub then pronounces
+  French like a native speaker, **without an English accent**. When the source
+  language is already the target language, it uses a **full clone**
+  (`clone_mode: auto`, ICL) with the reference audio and text.
 * **Live translation** (default): `clone_mode: speaker_only` keeps the speaker's
   timbre only, without the reference audio or text, so the voice pronounces
   French like a native speaker, without an English accent.
 * Settings → *Qwen3-TTS voice similarity*: `auto` (above), `full` (full clone
-  everywhere, maximum similarity, may keep an accent) or `speaker_only` (timbre
-  only everywhere, no foreign accent).
+  everywhere, maximum similarity, may keep the source accent) or `speaker_only`
+  (timbre only everywhere, no foreign accent).
 
 To keep the voice lively (less robotic): GPU runs use the **1.7B** Qwen3-TTS
 model by default (0.6B stays available in Settings → *Qwen3-TTS voice quality*),
@@ -334,8 +334,7 @@ The `plugin/live_translate/` folder is a **STORM-LX** plugin (see its
 1. Download / unzip this repository, for example into `C:\Xanubis`.
 2. Double-click **`demarrer.bat`**.
    On first launch, `installer.ps1` creates `.venv`, installs the dependencies,
-   copies `.env.example` to `.env` and tests the loopback capture
-   (`=> LOOPBACK OK` expected).
+   copies `.env.example` to `.env`.
 3. The interface opens in the browser: <http://127.0.0.1:8765>.
 
 ### Manual
@@ -468,18 +467,12 @@ shown in the terminal and in `URL_ACCES.txt`.
 | Dubbing a movie is very slow | Demucs on CPU, Whisper on CPU | separation is skipped beyond 8 min; Whisper large-v3 is batched on CUDA GPU. |
 | `Aucun périphérique` | no active audio output | plug in headphones or an output, restart. |
 | Subtitles but no sound (live) | wrong output selected | pick another device, or *Écoute dans le navigateur*. |
-| Silence captured / level 0 | the application plays on another output | `tests\probe_audio.py` lists the outputs and tests loopback. |
+| Silence captured / level 0 | the application plays on another output | pick the right source / output device in the app, then restart. |
 | Clicks / hum | paused tab, capture loop | keep the tab active, change the output. |
 | `Qwen / Alibaba LiveTranslate indisponible`, "Aucune voix n'a pu être clonée" | Qwen3-TTS server stopped | check `enregistrements/qwen_server.log`; check `realtimetts-qwen-server.exe` in `.venv\Scripts`. |
 | `yt-dlp n'est pas installé` | URL without yt-dlp | `.\.venv\Scripts\python.exe -m pip install yt-dlp` (or `winget install yt-dlp`). |
 | YouTube download `403` | blocked formats | Xanubis retries several formats and cookies (Firefox/Chrome/Edge); otherwise give a local file. |
 | Phone cannot open the Wi-Fi address | Windows firewall | allow Python on the private network. |
-
-Audio diagnostic:
-
-```powershell
-.\.venv\Scripts\python.exe .\tests\probe_audio.py
-```
 
 ---
 
@@ -508,10 +501,6 @@ app/
   fake_qwen.py             demo mode (beeps, 0 token)
   web/                     local page (HTML/CSS/JS, no external dependency)
 plugin/live_translate/     STORM-LX plugin (menu, Cloudflare tunnel, agent tools)
-tests/
-  test_dub.py              dubbing tests (diarisation, mix, manager, routes, Range)
-  test_offline.py          offline tests (config, protocol, resampling)
-  probe_audio.py           Windows loopback diagnostic
 demo/demo_multivoix.mp4    multi-voice dubbing sample
 ```
 
@@ -520,16 +509,7 @@ Not versioned (created at installation or during use): `.venv/`, `modeles/`,
 
 ---
 
-## 12. Tests
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_dub -v
-.\.venv\Scripts\python.exe -m unittest tests.test_offline -v
-```
-
----
-
-## 13. Legal and ethics
+## 12. Legal and ethics
 
 * Translating a stream or a video for personal use is one thing; **rebroadcasting**
   the translation (cloned voice included) is another: you need the author's or
@@ -544,7 +524,7 @@ Not versioned (created at installation or during use): `.venv/`, `modeles/`,
 
 ---
 
-## 14. Components and references
+## 13. Components and references
 
 * **Whisper / faster-whisper** (CTranslate2) — multilingual speech recognition.
 * **Phonon / fermion-research** — fast English speech recognition.

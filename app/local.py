@@ -181,13 +181,15 @@ def qwen_running_model(url: str, timeout: float = 3.0) -> str:
         return ""
 
 
-def qwen_clone_mode(similarity: str = "auto", live: bool = False) -> str:
+def qwen_clone_mode(similarity: str = "auto", live: bool = False,
+                    cross_lingual: bool = False) -> str:
     """Mode de clonage Qwen3-TTS : "auto" (clone complet ICL) ou "speaker_only".
 
-    - "auto" (defaut) : clone complet en doublage (timbre + intonation du
-      locuteur, voix plus ressemblante), timbre seul en direct (sans accent
-      etranger, car l'echantillon du streamer est souvent en anglais).
-    - "full" : clone complet partout (ressemblance maximale).
+    - "auto" (defaut) : timbre seul quand la voix de reference n'est pas dans la
+      langue cible (direct, ou doublage d'une video etrangere) : pas d'accent
+      etranger. Clone complet ICL quand la reference est deja dans la langue
+      cible (timbre + intonation, voix plus ressemblante).
+    - "full" : clone complet partout (ressemblance maximale, peut garder l'accent).
     - "speaker_only" : timbre seul partout (sans accent etranger).
     """
     s = str(similarity or "auto").strip().lower()
@@ -195,7 +197,7 @@ def qwen_clone_mode(similarity: str = "auto", live: bool = False) -> str:
         return "auto"
     if s in ("speaker_only", "neutral", "timbre"):
         return "speaker_only"
-    return "speaker_only" if live else "auto"
+    return "speaker_only" if (live or cross_lingual) else "auto"
 
 
 def tts_text(text: str) -> str:
