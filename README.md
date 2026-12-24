@@ -1,4 +1,6 @@
-# Xanubis — live translation and multi-voice video dubbing (Windows)
+# Xanubis
+
+### Live translation and multi-voice video dubbing for Windows (100% local)
 
 **Xanubis** translates in real time the sound of a video, a stream, a game or a
 meeting (Twitch, YouTube, Netflix, Discord, Teams, etc.) into French with a
@@ -7,6 +9,10 @@ original ambience and subtitles.
 
 Everything runs **locally**: a small web interface on `http://127.0.0.1:8765`,
 no API key required, and no streaming software to install.
+
+**Keywords:** Xanubis, live translation, AI dubbing, voice cloning, speech
+translation, speech-to-text, text-to-speech, Windows, Twitch, YouTube,
+Whisper, OmniVoice, Qwen3-TTS, local AI, open source.
 
 ```
 Twitch / YouTube / game / meeting ──► Windows output ──► WASAPI loopback capture
@@ -54,7 +60,7 @@ Twitch / YouTube / game / meeting ──► Windows output ──► WASAPI loop
 | **Phone** | Portal reachable over Wi-Fi on the local network, and over 4G/5G through a Cloudflare tunnel started by the STORM-LX plugin. |
 | **STORM-LX plugin** | Menu entry in the core, agent tools `live_translate_status` and `live_translate_dub`. |
 | **Customisation** | 9 themes (Night, Midnight, Light, Sand, Neon, Ocean, Forest, Sakura, High contrast) and 3 display densities (Comfortable, Compact, Large text). |
-| **Fully local** | Whisper large-v3, Index-Translate-2B, Qwen3-TTS: no API key, no data sent to the Internet (except model downloads and URL import). |
+| **Fully local** | Whisper large-v3, Index-Translate-2B, Qwen3-TTS or OmniVoice: no API key, no data sent to the Internet (except model downloads and URL import). |
 
 ---
 
@@ -78,7 +84,7 @@ no extension, no link to paste.
 
 | Engine | Speech recognition | Translation | Voice | Key |
 |---|---|---|---|---|
-| **Local — free, no key** (default) | Phonon (fast, English) or Whisper (multilingual) | Local Index-Translate-2B, offline Argos or online deep-translator | Local Qwen3-TTS, XTTS v2 or Windows voice (SAPI) | none |
+| **Local — free, no key** (default) | Phonon (fast, English) or Whisper (multilingual) | Local Index-Translate-2B, offline Argos or online deep-translator | Local OmniVoice, Qwen3-TTS, XTTS v2 or Windows voice (SAPI) | none |
 | **Fish Audio** | Fish real-time ASR (WebSocket) | Argos or deep-translator | Fish synthesis with the cloned voice (`reference_id`) | `FISH_API_KEY` |
 | **ElevenLabs** | — | — | real-time translation with cloned voice | `ELEVENLABS_API_KEY` (enterprise plans only) |
 | **Qwen / Alibaba LiveTranslate** | DashScope WebSocket (built-in cloning) | — | real-time cloned voice | `DASHSCOPE_API_KEY` (Singapore region) |
@@ -186,38 +192,75 @@ French / original subtitles, transcript, original ↔ dub audio switch, download
     memory): **all** lines are spoken with that single voice.
 * **Dubbing engine**:
   * `auto`: **Qwen / Alibaba LiveTranslate** (DashScope) if a valid API key is
-    present, otherwise **local Qwen3-TTS** without a key;
-  * `local`: local Qwen3-TTS only;
+    present, otherwise the local engine (OmniVoice if *Settings → Sortie voix*
+    is set to OmniVoice, otherwise Qwen3-TTS);
+  * `local`: local engine according to *Settings → Voix de sortie* (Qwen3-TTS
+    or OmniVoice);
+  * `omnivoice`: local OmniVoice only (no key, no Qwen server);
+  * `zen`: **Zen Translator pipeline (adapted local version)** — same 4-stage
+    architecture as `zenlm/zen-translator` (ASR → translation → voice cloning →
+    lip-sync) built from Xanubis' local engines: Whisper large-v3, local
+    translation (Index-Translate-2B / Argos / configured provider), OmniVoice
+    (or Qwen3-TTS when *Voix de sortie* is Qwen3-TTS) and MuseTalk lip-sync
+    enabled automatically for videos. The official Zen Translator repository
+    is an experimental prototype with no usable translation weights published
+    and requires Qwen3-Omni-30B (~60 GB) + CosyVoice (no French support), so it
+    cannot run as-is on an 8 GB GPU; this adapted pipeline runs fully locally
+    with the hardware already supported. See *Zen Translator pipeline* below.
   * `qwen_live`: Qwen / Alibaba LiveTranslate only (key required).
   If the cloud engine fails, the local pipeline takes over automatically (a
   warning is written to the log).
+
+### Zen Translator pipeline (adapted local version)
+
+`app/zen_translator.py` implements the local adaptation of
+<https://huggingface.co/zenlm/zen-translator>. The original project is a
+prototype: the README says no usable model weights are published, its GitHub
+repository is unavailable (404), and its stack (Qwen3-Omni-30B-A3B ≈ 60 GB,
+CosyVoice 2.0 without French support, Wav2Lip) does not fit an 8 GB GPU.
+Xanubis therefore keeps the **same four stages** with working local engines:
+
+| Zen stage | Original (not runnable here) | Xanubis local adaptation |
+|---|---|---|
+| Speech recognition | Qwen3-Omni-30B audio encoder | faster-whisper large-v3 (batched CUDA) |
+| Translation | Qwen3-Omni-30B / Hanzo API | local Index-Translate-2B, Argos or configured provider |
+| Voice cloning | CosyVoice 2.0 (no French) | OmniVoice (default when installed) or Qwen3-TTS |
+| Lip-sync | Wav2Lip | MuseTalk 1.5 (optional install in `vendor/MuseTalk`) |
+
+To use it: choose **Pipeline Zen Translator (adapté local)** as the dubbing
+engine in the video dubbing panel and run the dubbing. The voice engine
+follows *Settings → Voix de sortie* (`auto` picks OmniVoice when installed,
+otherwise Qwen3-TTS); lip-sync is turned on automatically for videos and is
+skipped with a log message when MuseTalk is not installed. `/api/settings`
+exposes the status of each stage under `zen_pipeline`.
 
 > **Note (video translation):** for video dubbing, use **Whisper** with its
 > largest model (**large-v3**). Set `dub_asr_model` to `large-v3` (or leave it
 > on `auto`, which picks `large-v3` when it is already cached). This gives the
 > best transcription quality for the dub.
 
-### Voice similarity (Qwen3-TTS)
+### Voice cloning quality (Qwen3-TTS and OmniVoice)
 
-* **Dubbing** (default, `auto`): when the source language differs from the
-  target language the clone uses `clone_mode: speaker_only` (timbre only,
-  speaker fingerprint from the voice-isolated audio). The dub then pronounces
-  French like a native speaker, **without an English accent**. When the source
-  language is already the target language, it uses a **full clone**
-  (`clone_mode: auto`, ICL) with the reference audio and text.
-* **Live translation** (default): `clone_mode: speaker_only` keeps the speaker's
-  timbre only, without the reference audio or text, so the voice pronounces
-  French like a native speaker, without an English accent.
-* Settings → *Qwen3-TTS voice similarity*: `auto` (above), `full` (full clone
-  everywhere, maximum similarity, may keep the source accent) or `speaker_only`
-  (timbre only everywhere, no foreign accent).
-
-To keep the voice lively (less robotic): GPU runs use the **1.7B** Qwen3-TTS
-model by default (0.6B stays available in Settings → *Qwen3-TTS voice quality*),
-synthesis uses the recommended sampling (temperature 0.9, top-p 0.95, top-k 50,
-repetition penalty 1.05), each line gets a final punctuation mark, and speed-up
-is capped at 1.35× (a line that still runs long moves the next start slightly
-instead of overlapping it).
+* **Qwen3-TTS default (`auto`)**: full clone **ICL** (timbre + intonation) using
+  the reference audio and its transcript, for live translation as well as
+  dubbing. If no reference text is available, the server automatically falls
+  back to the speaker fingerprint alone. `speaker_only` is still available in
+  Settings → *Qwen3-TTS voice similarity*, but it gives a flatter, more robotic
+  voice; `full` is an alias of `auto`.
+* **OmniVoice** (`k2-fsa/OmniVoice`, Apache-2.0 code / CC-BY-NC weights): free,
+  local, zero-shot voice cloning from a few seconds of reference audio + text,
+  synthesising directly in French (or 600+ other languages). Select
+  *Settings → Voix de sortie → OmniVoice* for live translation, or choose
+  `OmniVoice local` as the dubbing engine. It needs no Qwen server and does not
+  run at the same time as Qwen3-TTS on an 8 GB GPU (stop the Qwen server first,
+  or select OmniVoice and restart the portal). *Étapes de génération OmniVoice*:
+  16 (fast live), 24 (recommended) or 32 (best quality for dubbing).
+* To keep the voice lively (less robotic): GPU runs use the **1.7B** Qwen3-TTS
+  model by default (0.6B stays available in Settings → *Qwen3-TTS voice quality*),
+  synthesis uses the recommended sampling (temperature 0.9, top-p 0.95, top-k 50,
+  repetition penalty 1.05), each line gets a final punctuation mark, and speed-up
+  is capped at 1.20× in dubbing / 1.08× live (a line that still runs long moves
+  the next start slightly instead of overlapping it).
 
 ### Original ambience (music, sound effects, ambience)
 
@@ -358,6 +401,12 @@ Options: `main.py --no-browser`, `main.py --demo` (beeps, no API call).
     fermion-research safetensors zstandard
 ```
 
+For **OmniVoice** voice cloning (optional, free), add:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install torchaudio omnivoice
+```
+
 | component | role |
 |---|---|
 | `faster-whisper` (+ `ctranslate2`) | Whisper speech recognition (live multilingual + large-v3 dubbing) |
@@ -367,6 +416,7 @@ Options: `main.py --no-browser`, `main.py --demo` (beeps, no API call).
 | `demucs` | voice / ambience separation (music, effects) |
 | `yt-dlp` | video downloads from a URL (YouTube, Dailymotion…) |
 | `realtimetts[qwen-server]` | local Qwen3-TTS server (voice cloning + synthesis) |
+| `torchaudio`, `omnivoice` | local OmniVoice zero-shot voice cloning (alternative to Qwen3-TTS) |
 | `speakeronnx`, `onnxruntime` | WeSpeaker voice fingerprints (diarisation, voice filter) |
 | `soundfile`, `scipy` | audio reading/writing, resampling |
 
@@ -400,6 +450,16 @@ automatically at launch. On GPU it loads the **1.7B Base** model (most natural,
 `0.6B`; changing the setting restarts the local server. Cloned voices are
 created on demand (8 s of speech) and deleted after dubbing. Without this
 server, live translation uses the Windows voice.
+
+### Local OmniVoice cloning (alternative, no server)
+
+Install with `.\.venv\Scripts\python.exe -m pip install torchaudio omnivoice`
+(or `installer.ps1 -OmniVoice`). Select *Settings → Voix de sortie → OmniVoice*
+for live translation and/or `OmniVoice local` as the dubbing engine. The model
+`k2-fsa/OmniVoice` (~2.4 GB) downloads on first use. It uses the same 8 s voice
+sample as Qwen3-TTS but needs no Qwen server. On an 8 GB GPU, do not run
+OmniVoice and the Qwen3-TTS server at the same time: selecting OmniVoice stops
+the portal-started Qwen server and prevents it from auto-starting.
 
 ### API keys (optional, cloud engines)
 
@@ -463,7 +523,9 @@ shown in the terminal and in `URL_ACCES.txt`.
 | Dubbed video without music or sound effects | old version / missing original audio | update: the original audio is kept under the dub (long videos) or remixed after Demucs (≤ 8 min). Check the log and the job warning. |
 | French subtitles not visible in the downloaded file | player hiding embedded tracks | the MP4 contains the `mov_text` tracks French (`fra`, default) and Original; in VLC/MPV pick the "VF" track. In the interface, the *Sous-titres VF* checkbox shows the VTT track. |
 | English accent in the dub | old job (clone built with an English reference) | run the dubbing again: synthesis uses the speaker fingerprint only (`speaker_only`), without the source accent. |
-| Robotic or flat voice in the dub | 0.6B model or old job | Settings → *Qwen3-TTS voice quality* → `1.7B` (or `auto` on GPU), then run the dubbing again. |
+| Robotic or flat voice in the dub | old job or Qwen `speaker_only` mode | keep *Qwen3-TTS voice similarity* on `auto` (full ICL clone), use the 1.7B model (`auto` on GPU), or select **OmniVoice** as *Voix de sortie* / dubbing engine, then run the dubbing again. |
+| OmniVoice "mémoire GPU insuffisante" | Qwen3-TTS server still running on an 8 GB GPU | select OmniVoice in *Voix de sortie* (the portal stops its Qwen server), stop any manually started `realtimetts-qwen-server`, then restart the portal; or choose CPU. |
+| Zen pipeline runs without lip-sync | MuseTalk not installed | install MuseTalk 1.5 and its weights in `vendor/MuseTalk` (the dubbed video is still produced without lip-sync; check the log). |
 | Dubbing a movie is very slow | Demucs on CPU, Whisper on CPU | separation is skipped beyond 8 min; Whisper large-v3 is batched on CUDA GPU. |
 | `Aucun périphérique` | no active audio output | plug in headphones or an output, restart. |
 | Subtitles but no sound (live) | wrong output selected | pick another device, or *Écoute dans le navigateur*. |
@@ -488,6 +550,8 @@ app/
   server.py                local interface (HTTP + SSE), /api/dub/* routes
   engine.py                capture -> engine -> playback orchestration
   local.py                 free local engine (Whisper/Phonon + translation + voice)
+  omnivoice_tts.py         local OmniVoice zero-shot voice cloning wrapper
+  zen_translator.py        adapted Zen Translator pipeline (ASR + translation + clone + MuseTalk)
   local_mt.py              local Index-Translate-2B translation server (llama-server)
   dub.py                   video dubbing (ASR, diarisation, translation, clones, mix, mux)
   qwen.py                  Qwen / Alibaba LiveTranslate WebSocket client
@@ -533,6 +597,7 @@ Not versioned (created at installation or during use): `.venv/`, `modeles/`,
 * **Demucs** (`htdemucs`) — voice / music separation.
 * **WeSpeaker** (`speakeronnx`) — voice fingerprints.
 * **Qwen3-TTS** (`realtimetts-qwen-server`, `qwentts.cpp`) — voice cloning and synthesis.
+* **OmniVoice** (`k2-fsa/OmniVoice`) — zero-shot multilingual voice cloning and synthesis (Apache-2.0 code, CC-BY-NC weights).
 * **FFmpeg** — extraction, muxing, subtitles.
 * **SoundCard / WASAPI** — Windows loopback capture.
 * **Qwen / Alibaba LiveTranslate** — <https://www.alibabacloud.com/help/en/model-studio/qwen3-5-livetranslate-flash-realtime>
