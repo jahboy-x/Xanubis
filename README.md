@@ -13,7 +13,7 @@ Xanubis listens to what plays on your PC — Twitch, YouTube, Netflix, Discord, 
 
 ### 🚀 Start Xanubis
 
-1. Download the repository and unzip it, for example into `C:Xanubis`
+1. Download the repository and unzip it, for example into `C:\Xanubis`
 2. Double-click **`demarrer.bat`**
 3. The interface opens in your browser: http://127.0.0.1:8765
 
