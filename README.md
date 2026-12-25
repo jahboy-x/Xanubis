@@ -29,6 +29,8 @@ Watch `demo/demo_multivoix.mp4` to see a multi-voice dub.
 
 Xanubis is released under the **BSD Zero Clause License (0BSD)**. Anyone can use, copy, modify, share or sell it, for any purpose, with no condition. See `LICENSE`.
 
+**Third-party models and tools keep their own licenses.** The Xanubis code is free, but not every component it uses is free in the same way. For example, OmniVoice has **CC-BY-NC** weights (non-commercial use only), and **Qwen3-TTS** also has its own license. If you sell Xanubis, check the license of each component first. This applies to the models and tools listed in section 13 (Components and references), such as Whisper, Index-Translate-2B, Argos Translate, Demucs, WeSpeaker, FFmpeg, Fish Audio, ElevenLabs and Alibaba LiveTranslate.
+
 ---
 
 
