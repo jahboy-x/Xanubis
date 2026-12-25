@@ -1,4 +1,32 @@
-# Xanubis
+# 🎬 Xanubis
+
+**Translate anything on your screen into French, and dub your videos with cloned voices. On Windows, 100% local, no API key.**
+
+Xanubis listens to what plays on your PC — Twitch, YouTube, Netflix, Discord, Teams, a game — and translates it live into French, with the speaker's voice. It also dubs whole videos with one cloned voice per speaker, the original music and effects, and subtitles.
+
+✅ **Free**: everything runs on your machine, nothing is sent to the Internet
+✅ **Cloned voice**: clone a voice in 8 seconds, reused at every launch
+✅ **Multi-voice dubbing**: import a video, a file or a link (YouTube, Dailymotion…)
+✅ **Original ambience**: music and effects stay under the dub
+✅ **Subtitles**: French and original tracks embedded in the MP4 file
+✅ **Phone**: access over Wi-Fi or 4G/5G
+
+### 🚀 Start Xanubis
+
+1. Download the repository and unzip it, for example into `C:Xanubis`
+2. Double-click **`demarrer.bat`**
+3. The interface opens in your browser: http://127.0.0.1:8765
+
+### 📺 Demo
+
+Watch `demo/demo_multivoix.mp4` to see a multi-voice dub.
+
+**Who is it for?** Streamers who want to translate their live, and everyone who watches videos in another language.
+
+*Questions or feedback? Open an Issue.*
+
+---
+
 
 ### Live translation and multi-voice video dubbing for Windows (100% local)
 
