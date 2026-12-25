@@ -25,6 +25,10 @@ Watch `demo/demo_multivoix.mp4` to see a multi-voice dub.
 
 *Questions or feedback? Open an Issue.*
 
+### 📜 License
+
+Xanubis is released under the **BSD Zero Clause License (0BSD)**. Anyone can use, copy, modify, share or sell it, for any purpose, with no condition. See `LICENSE`.
+
 ---
 
 
